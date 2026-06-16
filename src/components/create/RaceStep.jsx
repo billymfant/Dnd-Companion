@@ -9,6 +9,8 @@ import { raceMatch } from '../../lib/synergy.js'
 // Step 1 — choose a race, then a subrace (if any), and any racial ability
 // choices (e.g. Half-Elf's two +1s).
 export default function RaceStep({ choices, update }) {
+  const is2024 = choices.ruleset === '2024'
+  const term = is2024 ? 'Species' : 'Race'
   const race = getRace(choices.raceKey)
 
   function pickRace(key) {
@@ -42,7 +44,7 @@ export default function RaceStep({ choices, update }) {
   return (
     <div>
       <Primer concepts={['race', 'subrace', 'ability_score']} />
-      <StepHeading title="Choose your Race" subtitle="Your lineage shapes your gifts and bearing." />
+      <StepHeading title={`Choose your ${term}`} subtitle="Your lineage shapes your gifts and bearing." />
 
       <div className="grid sm:grid-cols-2 gap-3">
         {RACES.map((r) => (

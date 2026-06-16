@@ -6,6 +6,12 @@
 // SKILL_INFO[k]   = { short, ability, example? }  // ability MUST match dnd.js SKILLS
 
 export const CONCEPTS = {
+  ruleset: {
+    term: 'Ruleset (Edition)',
+    short: 'Which version of the D&D rules your character is built with.',
+    detail: 'The 2014 fifth edition ("5e") is the long-running classic. The 2024 revision ("5.5e" / "One D&D") keeps the same core but tweaks species, backgrounds, and classes — most notably, in 2024 your ability score boosts come from your background, not your species. Pick one edition for the whole character; it changes a few of the choices ahead.',
+    example: 'In 2024 a Wood Elf and a Mountain Dwarf with the same background get the same ability boosts, because the boosts come from the background.',
+  },
   ability_score: {
     term: 'Ability Score',
     short: 'A number (usually 8–20) measuring one of your six core talents.',

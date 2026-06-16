@@ -8,7 +8,9 @@ import {
   isValidPointBuy, castsAtLevel1, SPELLCASTING, levelOneSpellPicks, cantripCount,
 } from '../data/srd/index.js'
 import { ABILITIES } from '../lib/dnd.js'
+import { DEFAULT_RULESET } from '../data/srd/rulesets.js'
 import Button from '../components/ui/Button.jsx'
+import RulesetStep from '../components/create/RulesetStep.jsx'
 import RaceStep from '../components/create/RaceStep.jsx'
 import ClassStep from '../components/create/ClassStep.jsx'
 import SubclassStep from '../components/create/SubclassStep.jsx'
@@ -74,7 +76,8 @@ function spellsComplete(choices) {
 // Build the (possibly conditional) step list for the chosen class.
 function buildSteps(choices) {
   const steps = [
-    { key: 'race', label: 'Race', Component: RaceStep, valid: raceComplete },
+    { key: 'ruleset', label: 'Ruleset', Component: RulesetStep, valid: (c) => Boolean(c.ruleset) },
+    { key: 'race', label: choices.ruleset === '2024' ? 'Species' : 'Race', Component: RaceStep, valid: raceComplete },
     { key: 'class', label: 'Class', Component: ClassStep, valid: (c) => Boolean(c.classKey) },
   ]
   if (getSubclassInfo(choices.classKey)?.level === 1) {
@@ -106,6 +109,7 @@ export default function CreateCharacter() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [choices, setChoices] = useState(() => ({
+    ruleset: DEFAULT_RULESET,
     raceKey: null,
     subraceKey: null,
     classKey: null,
