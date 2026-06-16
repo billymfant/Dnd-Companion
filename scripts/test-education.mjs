@@ -8,6 +8,12 @@ let pass = 0, fail = 0
 const ok = (c, m) => { c ? (pass++, console.log('✅ ' + m)) : (fail++, console.log('❌ ' + m)) }
 const eq = (a, b, m) => ok(a === b, `${m} (got ${JSON.stringify(a)}, want ${JSON.stringify(b)})`)
 
+// ---- ruleset registry -------------------------------------------------
+import { RULESETS, DEFAULT_RULESET } from '../src/data/srd/rulesets.js'
+ok(RULESETS.some((r) => r.key === '2014'), 'ruleset registry includes 2014')
+ok(RULESETS.some((r) => r.key === '2024'), 'ruleset registry includes 2024')
+ok(['2014', '2024'].includes(DEFAULT_RULESET), 'default ruleset is valid')
+
 // ---- synergy ----------------------------------------------------------
 eq(keyAbilitiesFor('wizard')[0], 'intelligence', 'wizard key ability is INT')
 eq(raceMatch('wizard', 'elf'), 'good', 'Elf (+DEX) is a good, not great, match for Wizard')
