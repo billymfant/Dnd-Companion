@@ -4,6 +4,7 @@ import Login from './pages/Login.jsx'
 import PlayerView from './pages/PlayerView.jsx'
 import DMView from './pages/DMView.jsx'
 import CreateCharacter from './pages/CreateCharacter.jsx'
+import AIAdventure from './pages/AIAdventure.jsx'
 
 // ---------------------------------------------------------------
 // Top-level routing.
@@ -27,10 +28,13 @@ export default function App() {
           ) : role === 'dm' ? (
             <Navigate to="/dm" replace />
           ) : (
-            <Login />
+            <AIAdventure />
           )
         }
       />
+
+      <Route path="/ai" element={<AIAdventure />} />
+      <Route path="/classic" element={<Login />} />
 
       <Route
         path="/create"

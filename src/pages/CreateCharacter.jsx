@@ -22,6 +22,7 @@ import DescribeStep from '../components/create/DescribeStep.jsx'
 import PortraitStep from '../components/create/PortraitStep.jsx'
 import ReviewStep from '../components/create/ReviewStep.jsx'
 import CharacterSummary from '../components/create/CharacterSummary.jsx'
+import { activeMembership, submitCommand } from '../lib/ai.js'
 
 // ---------------------------------------------------------------
 // Character creation wizard (S2). Reached after a new name + valid
@@ -76,7 +77,7 @@ function spellsComplete(choices) {
 // Build the (possibly conditional) step list for the chosen class.
 function buildSteps(choices) {
   const steps = [
-    { key: 'ruleset', label: 'Ruleset', Component: RulesetStep, valid: (c) => Boolean(c.ruleset) },
+    ...(!choices.aiMode ? [{ key: 'ruleset', label: 'Ruleset', Component: RulesetStep, valid: (c) => Boolean(c.ruleset) }] : []),
     { key: 'race', label: choices.ruleset === '2024' ? 'Species' : 'Race', Component: RaceStep, valid: raceComplete },
     { key: 'class', label: 'Class', Component: ClassStep, valid: (c) => Boolean(c.classKey) },
   ]
@@ -109,7 +110,8 @@ export default function CreateCharacter() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [choices, setChoices] = useState(() => ({
-    ruleset: DEFAULT_RULESET,
+    ruleset: pendingSignup?.ai ? '2014' : DEFAULT_RULESET,
+    aiMode: Boolean(pendingSignup?.ai),
     raceKey: null,
     subraceKey: null,
     classKey: null,
@@ -163,6 +165,17 @@ export default function CreateCharacter() {
       return
     }
     setSaving(true)
+    if (pendingSignup.ai) {
+      try {
+        const membership = activeMembership()
+        if (!membership || membership.campaignId !== pendingSignup.session.id) throw new Error('Reopen your AI campaign before saving this hero.')
+        await submitCommand(membership, { kind: 'character', choices })
+        setPendingSignup(null)
+        navigate('/ai', { replace: true })
+      } catch (e) { setError(e.message) }
+      finally { setSaving(false) }
+      return
+    }
     const { session } = pendingSignup
     const { data, error: insErr } = await createCharacterFromSheet(session.id, derivedSheet, {
       pin: session.join_code || '',

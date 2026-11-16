@@ -30,3 +30,7 @@ scripts/5.5e.txt
 
 # Stray screenshots dropped in the project root
 /image.png
+
+# AI campaign saves include membership capabilities and private game memory.
+.questbound-data/
+.ai-test-artifacts/

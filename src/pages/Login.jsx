@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { loginWithCode } from '../lib/auth.js'
 import { useStore } from '../store/useStore.js'
 import ConfigBanner from '../components/ConfigBanner.jsx'
+import { Link } from 'react-router-dom'
 
 // Login screen — the campaign join code is the password.
 // Player (existing): character name + campaign code.
@@ -53,6 +54,7 @@ export default function Login() {
   return (
     <div className="min-h-screen flex flex-col">
       <ConfigBanner />
+      <Link to="/ai" className="text-center text-gold text-sm p-4">Play with an AI Dungeon Master →</Link>
 
       <div className="flex-1 flex flex-col items-center justify-center px-4">
         <form

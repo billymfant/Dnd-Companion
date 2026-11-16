@@ -54,7 +54,7 @@ export default function AbilitiesStep({ choices, update }) {
 
       {/* Method tabs */}
       <div className="flex gap-2 mb-4">
-        {METHODS.map((m) => (
+        {METHODS.filter(m => !choices.aiMode || m.key !== 'roll').map((m) => (
           <button
             key={m.key}
             type="button"

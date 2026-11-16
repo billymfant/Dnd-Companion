@@ -4,7 +4,7 @@ import { uploadAvatar } from '../lib/avatars.js'
 
 // Preset gallery + custom upload. Controlled: `value` is the current avatar URL,
 // `onChange(url)` is called when the player picks a preset or uploads a file.
-export default function PortraitPicker({ value, onChange }) {
+export default function PortraitPicker({ value, onChange, allowUpload = true }) {
   const fileRef = useRef(null)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
@@ -40,14 +40,14 @@ export default function PortraitPicker({ value, onChange }) {
       </div>
 
       <div className="flex items-center gap-3 mt-3">
-        <button
+        {allowUpload && <button
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
           className="text-sm rounded-lg bg-panel-2 px-3 py-2 text-parchment hover:brightness-125 disabled:opacity-50"
         >
           {uploading ? 'Uploading…' : '⬆ Upload your own'}
-        </button>
+        </button>}
         {value && (
           <button type="button" onClick={() => onChange('')} className="text-sm text-muted hover:text-blood">
             Clear

@@ -11,7 +11,7 @@ export default function PortraitStep({ choices, update }) {
           <img src={choices.avatarUrl} alt="Selected portrait" className="w-24 h-24 rounded-2xl object-cover border-2 border-gold bg-ink" />
         </div>
       )}
-      <PortraitPicker value={choices.avatarUrl || ''} onChange={(url) => update({ avatarUrl: url })} />
+      <PortraitPicker value={choices.avatarUrl || ''} onChange={(url) => update({ avatarUrl: url })} allowUpload={!choices.aiMode} />
     </div>
   )
 }

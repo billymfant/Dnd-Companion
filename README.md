@@ -1,5 +1,7 @@
 # ⚔️ D&D Companion
 
+**New: Questbound AI Dungeon Master.** Play together while an AI runs the adventure: shared campaign lobby, world-building questions, character creation, persistent narration, checks, basic combat and journal. See [AI DM setup and current mechanics](docs/AI-DM-SETUP.md). Build with `npm run build`, start with `npm start`, then open `http://localhost:8787/ai`. Live narration requires server-side `OPENAI_API_KEY` and `OPENAI_MODEL` configuration.
+
 A real-time web companion for a Dungeons & Dragons group (5–6 players + 1 DM).
 Players see their own character sheet; the DM gets a full dashboard with combat
 control. Everything syncs live across phones and laptops via Supabase Realtime.

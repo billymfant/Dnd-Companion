@@ -19,7 +19,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -30,3 +30,8 @@ jobs:
 
       - name: Rules engine unit checks
         run: node scripts/test-rules.mjs
+
+      - name: AI campaign and education checks
+        run: |
+          npm test
+          node scripts/test-education.mjs
