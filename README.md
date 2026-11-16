@@ -1,4 +1,14 @@
-# ⚔️ D&D Companion
+# Spirit of the Realm
+
+An account-based AI tabletop webapp for 1–8 players: create a realm from ten
+shared answers, build a character, and play a saved text adventure. Players talk
+on Discord. The original D&D Companion is still available at `/companion`.
+
+**New realm setup:** [Run and deploy Spirit of the Realm](docs/SPIRIT-SETUP.md).
+The new database migration and authenticated AI Edge Function must be deployed
+before realm play works. Live cloud deployment has not been verified locally.
+
+## Original D&D Companion
 
 A real-time web companion for a Dungeons & Dragons group (5–6 players + 1 DM).
 Players see their own character sheet; the DM gets a full dashboard with combat

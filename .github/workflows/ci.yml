@@ -30,3 +30,9 @@ jobs:
 
       - name: Rules engine unit checks
         run: node scripts/test-rules.mjs
+
+      - name: Realm contracts and database protections
+        run: node --test scripts/test-realms.mjs scripts/test-character-images.mjs scripts/test-preview-login.mjs scripts/test-guided-adventure.mjs scripts/test-preview-live-ai.mjs && node scripts/test-character.mjs && node scripts/test-realm-db.mjs && node scripts/test-spirit-service.mjs
+
+      - name: Beginner education checks
+        run: node scripts/test-education.mjs

@@ -1,0 +1,43 @@
+// Opt-in real local model integration. No hosted API or paid requests.
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome'})
+try{
+  const page=await browser.newPage({viewport:{width:1440,height:1000}})
+  page.setDefaultTimeout(15000)
+  await page.route('https://fonts.googleapis.com/**',r=>r.abort())
+  await page.route('https://fonts.gstatic.com/**',r=>r.abort())
+  await page.goto('http://localhost:5174/account')
+  await page.getByLabel('Email address').fill('admin@spirit.local')
+  await page.getByLabel('Password',{exact:true}).fill('RealmPreview!2026')
+  await page.getByRole('button',{name:/Sign in/}).last().click()
+  await page.getByRole('heading',{name:'Where to, Preview Admin?'}).waitFor()
+  await page.goto('http://localhost:5174/ai-settings')
+  await page.getByLabel('Provider',{exact:true}).selectOption('local-qwen')
+  const connection=page.waitForResponse(r=>r.url().includes('/preview-admin/ai/connect'),{timeout:120000})
+  await page.getByRole('button',{name:'Test & connect AI'}).click()
+  const connected=await connection
+  assert.equal(connected.status(),200,JSON.stringify(await connected.json()))
+  await page.getByText('Connection tested.',{exact:false}).waitFor({timeout:90000})
+  await page.getByText('LOCAL PLAYTEST · Experimental local AI:',{exact:false}).waitFor()
+  await page.getByRole('link',{name:'Return to your realms'}).click()
+  await page.getByRole('link',{name:/Elderglen · Sample Adventure/}).click()
+  await page.getByLabel('Current scene').waitFor()
+  const before=await page.locator('.sr-scene-prose').innerText()
+  await page.getByLabel('What does Rowan Ashford do?').fill('I thank the messenger and ask who needs help at the watchtower. I do not open the letter or leave yet. Let me choose what to do next.')
+  const reply=page.waitForResponse(r=>r.url().includes('/functions/v1/spirit'),{timeout:120000})
+  await page.getByRole('button',{name:'Take action',exact:true}).click()
+  const response=await reply
+  const body=await response.json()
+  assert.equal(response.status(),200,JSON.stringify(body))
+  await page.getByRole('button',{name:'Take action',exact:true}).waitFor()
+  await page.waitForFunction(previous=>document.querySelector('.sr-scene-prose')?.innerText!==previous,before)
+  const after=await page.locator('.sr-scene-prose').innerText()
+  assert.ok(after.length>30)
+  assert.equal(after.includes('[Scripted preview]'),false)
+  await page.reload()
+  await page.getByLabel('Current scene').waitFor()
+  assert.equal(await page.locator('.sr-scene-prose').innerText(),after,'real AI scene persisted across reload')
+  await page.screenshot({path:'artifacts/spirit/live-qwen-scene.png',fullPage:true})
+  console.log(`PASS: real local Qwen connected through app, generated and saved an adventure turn (${after.length} narration characters), restored on reload. No hosted API or paid calls.`)
+}finally{await browser.close()}

@@ -9,5 +9,21 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
+    fs: {
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/artifacts/spirit-preview.json', '**/artifacts/spirit-preview.json.tmp'],
+    },
+    // Keep local test Auth/REST requests on the frontend origin. Embedded VS
+    // Code browsers may block direct requests to a second loopback address.
+    // This proxy exists only in the development server, never in dist/.
+    proxy: {
+      '/__preview': {
+        target: 'http://127.0.0.1:54329',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/__preview/, ''),
+        configure: (proxy) => {
+          proxy.on('proxyReq', (request) => request.removeHeader('origin'))
+        },
+      },
+    },
   },
 })

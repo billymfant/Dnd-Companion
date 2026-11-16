@@ -1,5 +1,54 @@
 # Project Status & Resume Guide
 
+**Start here for the next session:** [16 November handoff](HANDOFF-2026-11-16.md).
+It records current setup, verification, local-model limitations, image uploads,
+and the proposed TableForge-inspired design work for 17 November.
+
+## Spirit of the Realm · 2026-11-16
+
+### Guided play and live local AI update
+
+The Adventure page now focuses on a single illustrated current scene and
+contextual choices. Full history lives in Story journal. Beginner guidance explains
+the play loop, dice and modifiers, and contextual AI help sees the player's draft
+choices and the realm's boundaries. The guided 2024 builder includes point buy,
+skills, starter spells/equipment and custom banner/portrait controls. My character
+is an inventory workbench with canonical armor AC, hand occupancy, appearance,
+currency, features and spells. A second migration adds scoped own-character edits;
+a third adds uploaded portraits/banners. Generated appearance controls were removed.
+
+Local playtest `/ai-settings` supports private OpenAI API connection and a real
+local Qwen API using the user's existing ComfyUI Qwen3-VL-2B model. Actual local
+inference, turn persistence and browser reload were verified; no hosted API was
+charged. The launcher owns and stops its model process. API keys entered in the UI
+are memory-only. The larger hosted multiplayer deployment remains pending.
+
+Run `npm run preview:test`, open `http://localhost:5174/account`, then use
+`admin@spirit.local` / `RealmPreview!2026`. Reconnect an AI provider after a server
+restart. Sample saves remain on this computer.
+
+The default app is now the Spirit of the Realm account and AI campaign flow.
+The original companion remains at `/companion`. New code includes account forms,
+secure realm membership for 1–8 players, ten saved world-building questions,
+separate character paths for 2014, 2024 SRD starters and Story Mode, AI assistance,
+shared text adventures, server dice, private DM memory and saved public recaps.
+Players discuss on Discord; there is no in-app voice.
+
+**Cloud activation is pending.** Apply the new realm SQL migration, deploy the
+`spirit` Edge Function with a server AI key, and configure Auth redirect URLs.
+See [SPIRIT-SETUP.md](SPIRIT-SETUP.md) for exact steps and automation limits.
+Local `npm test`, production build and browser flows are verified. The SQL
+suite runs actual Postgres in PGlite, including RLS and nonce-based request leases;
+the Edge handler is tested with intercepted transports. A real local Qwen turn
+was also verified, taking about 55 seconds. No paid hosted AI calls or new cloud
+accounts were created during verification.
+
+The 2024 path currently builds starter stats and finishes advanced choices through
+the Spirit. It is not yet a complete automated 2024 rules engine. New realm play
+automates HP, inventory and conditions; other progression is recorded narratively.
+
+## Original companion status (archived context)
+
 **Last updated:** 2026-06-14 · **Repo:** https://github.com/billymfant/Dnd-Companion
 
 ## Where we are

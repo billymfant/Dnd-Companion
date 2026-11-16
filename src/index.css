@@ -1,5 +1,7 @@
 /* Tailwind v4 is imported with a single line. */
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./";
+@source "../index.html";
 
 /* ---------------------------------------------------------------
    Dark fantasy theme tokens.

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { deriveSheet, effectiveAbilities } from '../lib/rules.js'
@@ -20,6 +20,8 @@ import DescribeStep from '../components/create/DescribeStep.jsx'
 import PortraitStep from '../components/create/PortraitStep.jsx'
 import ReviewStep from '../components/create/ReviewStep.jsx'
 import CharacterSummary from '../components/create/CharacterSummary.jsx'
+import BuildAssistant from '../realm/BuildAssistant.jsx'
+import { customizeSheet } from '../realm/character.js'
 
 // ---------------------------------------------------------------
 // Character creation wizard (S2). Reached after a new name + valid
@@ -96,7 +98,7 @@ function buildSteps(choices) {
   return steps
 }
 
-export default function CreateCharacter() {
+export default function CreateCharacter({ initialName, onComplete, onCancel, realmId, draftKey }) {
   const pendingSignup = useStore((s) => s.pendingSignup)
   const setPendingSignup = useStore((s) => s.setPendingSignup)
   const login = useStore((s) => s.login)
@@ -104,8 +106,13 @@ export default function CreateCharacter() {
 
   const [step, setStep] = useState(0)
   const [saving, setSaving] = useState(false)
+  const [imageUploading,setImageUploading] = useState(false)
   const [error, setError] = useState('')
-  const [choices, setChoices] = useState(() => ({
+  const [choices, setChoices] = useState(() => {
+    if (draftKey) {
+      try { const saved = JSON.parse(localStorage.getItem(draftKey)); if (saved?.identity && saved?.abilities) return saved } catch { /* Start a fresh draft if browser storage is unavailable. */ }
+    }
+    return ({
     raceKey: null,
     subraceKey: null,
     classKey: null,
@@ -117,16 +124,17 @@ export default function CreateCharacter() {
     classSkills: [],
     raceSkills: [],
     identity: {
-      name: pendingSignup?.name || '',
+      name: initialName || pendingSignup?.name || '',
       alignment: '',
       personality: { traits: '', ideals: '', bonds: '', flaws: '' },
       backstory: '',
       description: '',
     },
-  }))
+  })})
+  useEffect(() => { if (draftKey) { try { localStorage.setItem(draftKey, JSON.stringify(choices)) } catch { /* A failed draft cache must not block cloud character saves. */ } } }, [choices, draftKey])
 
   // Guarded by the route, but be defensive.
-  if (!pendingSignup) {
+  if (!pendingSignup && !onComplete) {
     navigate('/', { replace: true })
     return null
   }
@@ -141,7 +149,7 @@ export default function CreateCharacter() {
     if (!getRace(choices.raceKey) || !getClass(choices.classKey)) return null
     if (!abilitiesComplete(choices)) return null
     try {
-      return deriveSheet(choices)
+      return customizeSheet(deriveSheet(choices), choices.customization)
     } catch {
       return null
     }
@@ -149,16 +157,25 @@ export default function CreateCharacter() {
 
   const safeStep = Math.min(step, steps.length - 1)
   const current = steps[safeStep]
-  const canAdvance = current.valid(choices)
+  const canAdvance = current.valid(choices) && !imageUploading
   const isLast = safeStep === steps.length - 1
 
   async function finish() {
+    if(imageUploading)return
     setError('')
     if (!derivedSheet) {
       setError('Some choices are incomplete. Step back and finish each one.')
       return
     }
     setSaving(true)
+    if (onComplete) {
+      try {
+        await onComplete({ ...derivedSheet, ruleset: '5e-2014' })
+        if (draftKey) localStorage.removeItem(draftKey)
+      } catch (e) { setError(e.message || 'Could not save your character. Try again.') }
+      finally { setSaving(false) }
+      return
+    }
     const { session } = pendingSignup
     const { data, error: insErr } = await createCharacterFromSheet(session.id, derivedSheet, {
       pin: session.join_code || '',
@@ -183,7 +200,7 @@ export default function CreateCharacter() {
           <div className="flex items-center justify-between">
             <h1 className="text-lg font-bold text-gold">Forge Your Hero</h1>
             <button
-              onClick={() => { setPendingSignup(null); navigate('/', { replace: true }) }}
+              onClick={() => { if (onCancel) onCancel(); else { setPendingSignup(null); navigate('/', { replace: true }) } }}
               className="text-sm text-muted hover:text-parchment"
             >
               Cancel
@@ -211,7 +228,7 @@ export default function CreateCharacter() {
         <div className="grid lg:grid-cols-[1fr_300px] gap-6 items-start">
           {/* Active step */}
           <div>
-            <StepComponent choices={choices} update={update} sheet={derivedSheet} />
+            <StepComponent choices={choices} update={update} sheet={derivedSheet} onImageBusy={setImageUploading}/>
 
             {error && <p className="text-blood text-sm mt-4" role="alert">{error}</p>}
 
@@ -220,12 +237,12 @@ export default function CreateCharacter() {
               <Button
                 variant="ghost"
                 onClick={() => setStep(Math.max(0, safeStep - 1))}
-                disabled={safeStep === 0}
+                disabled={safeStep === 0 || imageUploading}
               >
                 ← Back
               </Button>
               {isLast ? (
-                <Button onClick={finish} disabled={saving || !derivedSheet}>
+                <Button onClick={finish} disabled={saving || !derivedSheet || imageUploading}>
                   {saving ? 'Forging…' : '⚔️ Enter the Realm'}
                 </Button>
               ) : (
@@ -237,7 +254,7 @@ export default function CreateCharacter() {
           </div>
 
           {/* Live summary */}
-          <CharacterSummary choices={choices} />
+          <div><CharacterSummary choices={choices} />{realmId && <BuildAssistant realmId={realmId} build={choices}/>}</div>
         </div>
       </main>
     </div>

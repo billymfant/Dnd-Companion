@@ -1,9 +1,20 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
+import { lazy, Suspense } from 'react'
 import { useStore } from './store/useStore.js'
-import Login from './pages/Login.jsx'
-import PlayerView from './pages/PlayerView.jsx'
-import DMView from './pages/DMView.jsx'
-import CreateCharacter from './pages/CreateCharacter.jsx'
+import { AuthProvider, RequireAccount } from './realm/AuthProvider.jsx'
+import MainMenu, { Splash } from './realm/Landing.jsx'
+import './realm/spirit.css'
+import './realm/guided.css'
+import PreviewBar from './realm/PreviewBar.jsx'
+
+const Login = lazy(() => import('./pages/Login.jsx'))
+const PlayerView = lazy(() => import('./pages/PlayerView.jsx'))
+const DMView = lazy(() => import('./pages/DMView.jsx'))
+const CreateCharacter = lazy(() => import('./pages/CreateCharacter.jsx'))
+const Account = lazy(() => import('./realm/Account.jsx'))
+const Realms = lazy(() => import('./realm/Realms.jsx'))
+const RealmPage = lazy(() => import('./realm/RealmPage.jsx'))
+const AISettings = lazy(() => import('./realm/AISettings.jsx'))
 
 // ---------------------------------------------------------------
 // Top-level routing.
@@ -17,9 +28,15 @@ export default function App() {
   const pendingSignup = useStore((s) => s.pendingSignup)
 
   return (
-    <Routes>
+    <><PreviewBar/><AuthProvider><Suspense fallback={<div className="sr-app sr-loading" role="status">Opening the next chapter…</div>}><Routes>
+      <Route path="/" element={<Splash/>}/>
+      <Route path="/menu" element={<MainMenu/>}/>
+      <Route path="/account" element={<Account/>}/>
+      <Route path="/realms" element={<RequireAccount><Realms/></RequireAccount>}/>
+      <Route path="/realm/:id" element={<RequireAccount><RealmPage/></RequireAccount>}/>
+      <Route path="/ai-settings" element={<RequireAccount><AISettings/></RequireAccount>}/>
       <Route
-        path="/"
+        path="/companion"
         element={
           // If a session already exists, skip the login screen.
           role === 'player' ? (
@@ -49,6 +66,6 @@ export default function App() {
 
       {/* Anything unknown goes home */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    </Routes></Suspense></AuthProvider></>
   )
 }

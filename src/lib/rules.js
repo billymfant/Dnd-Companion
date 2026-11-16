@@ -315,6 +315,7 @@ export function applyLevelUp(sheet, opts = {}) {
   const next = deriveSheet(build)
 
   // Preserve live state that deriveSheet would otherwise reset to defaults.
+  next.identity = { ...next.identity, ...sheet.identity }
   next.inventory = sheet.inventory || next.inventory
   next.currency = sheet.currency || next.currency
   next.combatState = sheet.combatState || next.combatState
