@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { loginWithCode } from '../lib/auth.js'
+import { createCharacterFromSheet } from '../lib/characters.js'
 import { useStore } from '../store/useStore.js'
 import ConfigBanner from '../components/ConfigBanner.jsx'
 
@@ -8,8 +9,8 @@ import ConfigBanner from '../components/ConfigBanner.jsx'
 // Player (existing): character name + campaign code.
 // Player (new):      a fresh name + campaign code -> character creation.
 // DM:                leave name blank (or type the campaign name) + DM code.
-export default function Login() {
-  const [name, setName] = useState('')
+export default function Login({ localSheet }) {
+  const [name, setName] = useState(localSheet?.identity?.name ?? '')
   const [pin, setPin] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -25,15 +26,29 @@ export default function Login() {
 
     const result = await loginWithCode(name, pin)
 
-    setLoading(false)
-
     if (!result.ok) {
       setError(result.error)
+      setLoading(false)
       return
     }
 
     // New name + valid campaign code -> off to character creation.
     if (result.action === 'signup') {
+      if (localSheet) {
+        try {
+          const sheet = { ...localSheet, identity: { ...localSheet.identity, name: result.name } }
+          const { data, error: insertError } = await createCharacterFromSheet(result.session.id, sheet, { pin: pin.trim() })
+          if (insertError || !data) throw insertError ?? new Error('Could not join this campaign.')
+          login({ session: result.session, role: 'player', character: data })
+          setPendingSignup(null)
+          navigate('/player', { replace: true })
+        } catch (error) {
+          setError(error.message || 'Could not join this campaign.')
+        } finally {
+          setLoading(false)
+        }
+        return
+      }
       setPendingSignup({ session: result.session, name: result.name })
       navigate('/create', { replace: true })
       return
@@ -45,13 +60,14 @@ export default function Login() {
       role: result.role,
       character: result.character,
     })
+    setLoading(false)
 
     // …and send them to the right screen.
     navigate(result.role === 'dm' ? '/dm' : '/player', { replace: true })
   }
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className={localSheet ? 'flex flex-col' : 'min-h-screen flex flex-col'}>
       <ConfigBanner />
 
       <div className="flex-1 flex flex-col items-center justify-center px-4">
@@ -63,10 +79,10 @@ export default function Login() {
           <div className="text-center mb-6">
             <div className="text-5xl mb-3">⚔️</div>
             <h1 className="text-3xl font-bold text-gold tracking-wide">
-              D&amp;D Companion
+              {localSheet ? 'Join a campaign' : 'D&D Companion'}
             </h1>
             <p className="text-muted mt-2 text-sm">
-              Enter the realm with your name and campaign code.
+              {localSheet ? 'Enter the campaign code your DM gave you.' : 'Enter the realm with your name and campaign code.'}
             </p>
           </div>
 

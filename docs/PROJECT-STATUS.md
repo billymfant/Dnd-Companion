@@ -24,7 +24,7 @@ charged. The launcher owns and stops its model process. API keys entered in the 
 are memory-only. The larger hosted multiplayer deployment remains pending.
 
 Run `npm run preview:test`, open `http://localhost:5174/account`, then use
-`admin@spirit.local` / `RealmPreview!2026`. Reconnect an AI provider after a server
+`admin` / `admin`. Reconnect an AI provider after a server
 restart. Sample saves remain on this computer.
 
 The default app is now the Spirit of the Realm account and AI campaign flow.

@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test scripts/test-realms.mjs scripts/test-character-images.mjs scripts/test-preview-login.mjs scripts/test-guided-adventure.mjs scripts/test-preview-live-ai.mjs && node scripts/test-character.mjs && node scripts/test-realm-db.mjs && node scripts/test-spirit-service.mjs && node scripts/test-rules.mjs && node scripts/test-education.mjs",
+    "test": "node --test scripts/test-realms.mjs scripts/test-character-images.mjs scripts/test-preview-login.mjs scripts/test-guided-adventure.mjs scripts/test-preview-live-ai.mjs scripts/test-greywake.mjs scripts/test-dm-helper.mjs && node scripts/test-character.mjs && node scripts/test-realm-db.mjs && node scripts/test-spirit-service.mjs && node scripts/test-rules.mjs && node scripts/test-education.mjs",
     "test:ui": "node scripts/e2e-spirit.mjs",
     "preview:test": "node scripts/preview-spirit.mjs"
   },

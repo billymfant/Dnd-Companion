@@ -3,7 +3,7 @@
 ## Local playtest login
 
 Run `npm run preview:test` and open `http://localhost:5174/account`.
-Test ID: `admin@spirit.local`. Test password: `RealmPreview!2026`.
+Test ID: `admin`. Test password: `admin`.
 This starts a separate localhost-only preview backend and frontend, with an
 example adventure and an unwritten realm. It never bypasses production Auth or
 connects to the hosted database. Narration is explicitly labeled scripted until

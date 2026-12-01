@@ -1,11 +1,37 @@
 import { Link } from 'react-router-dom'
+import { restoreRuns } from '../data/high-forest.js'
 import { useAuth } from './AuthProvider.jsx'
-import { GateArt, RealmHeader, Sigil } from './components.jsx'
+import { RealmHeader } from './components.jsx'
 
-export function Splash() {
-  return <div className="sr-app sr-splash"><p className="sr-eyebrow">A gathering of friends. An unwritten world.</p><Sigil className="sr-splash-sigil"/><h1>Spirit of<br/>the Realm</h1><p>Your story is waiting on the other side.</p><Link to="/menu" className="sr-button">Enter the realm <span aria-hidden="true">→</span></Link><small>A tabletop adventure for 1–8 players</small></div>
-}
+const destinations = [
+  ['/academy', 'Spirit of the Realm', 'Learn D&D', 'Start with dice, character sheets, and your first combat turn.'],
+  ['/companion', 'Companion', 'Make a character', 'Build a hero, start from a template, or open a saved sheet.'],
+  ['/dm-helper', 'DM Helper', 'Run a campaign', 'Set up your party, run scenes, and look up rules while you play.'],
+]
+
 export default function MainMenu() {
   const { user } = useAuth()
-  return <div className="sr-app"><RealmHeader back="/menu"/><main className="sr-menu"><div className="sr-menu-copy"><p className="sr-eyebrow"><span className="sr-dot"/> YOUR FRIENDS. YOUR WORLD. YOUR STORY.</p><h1>Some worlds<br/>are waiting<br/>to be <em>made.</em></h1><p className="sr-lede">Gather your party. Imagine a realm. Let the Spirit guide an adventure that belongs only to you.</p><div className="sr-actions"><Link to={user ? '/realms' : '/account?mode=register'} className="sr-button">{user ? 'Return to your realms' : 'Begin your story'} <span aria-hidden="true">↗</span></Link><Link to={user ? '/realms?join=1' : '/account'} className="sr-secondary">Join a realm <span aria-hidden="true">→</span></Link></div><p className="sr-menu-note">Play solo or with up to 7 friends. No human DM needed.</p></div><GateArt/><div className="sr-menu-bottom"><div><span>01 / IMAGINE</span><p>Ten questions.<br/>One world that is yours.</p></div><div><span>02 / BECOME</span><p>Build your hero.<br/>Find your place in the story.</p></div><div><span>03 / ADVENTURE</span><p>The Spirit remembers.<br/>Return whenever you’re ready.</p></div></div></main><footer className="sr-footer"><span>THE NEXT CHAPTER IS YOURS TO WRITE.</span><Link to="/companion">Classic companion ↗</Link></footer></div>
+  let latest
+  if (user) {
+    try { latest = restoreRuns(localStorage.getItem(`dm-helper:runs:v1:${user.id}`)).find((run) => !run.finished) }
+    catch { /* The campaign library remains available if local storage is unavailable. */ }
+  }
+  return <div className="sr-app">
+    <RealmHeader back="/" />
+    <main className="sr-main space-y-6">
+      <header className="space-y-2">
+        <h1 className="text-3xl text-gold">D&D Companion</h1>
+      </header>
+      {latest && <Link className="sr-button" to={`/dm-helper?run=${encodeURIComponent(latest.id)}`}>Resume DM session</Link>}
+      <nav aria-label="App sections" className="grid gap-3 md:grid-cols-3">
+        {destinations.map(([to, title, action, description]) => <Link key={to} to={to}
+          className="grid gap-2 rounded-lg border border-panel-2 bg-panel p-5 hover:border-gold focus-visible:outline-2 focus-visible:outline-gold">
+          <strong className="text-xl text-gold">{title}</strong>
+          <span className="font-semibold">{action} →</span>
+          <span>{description}</span>
+        </Link>)}
+      </nav>
+      <Link to={user ? '/realms' : '/account'} className="sr-text-button">AI realms</Link>
+    </main>
+  </div>
 }

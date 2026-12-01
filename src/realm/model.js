@@ -91,6 +91,13 @@ export function buildStarterSheet(hero, ruleset) {
     buildNotes: hero.details,
     automation: 'Editable suggested equipment kit, not an exhaustive rules equipment entitlement. Starter sheet: unarmored AC and level-one HP. Choose class skills, species options, spells, equipment and feature choices with the Spirit before the first scene. Revised rules apply; do not use the 2014 rules engine.',
   }
+  if (sheet.spellcasting && hero.classKey === 'wizard' && Array.isArray(hero.prepared)) {
+    sheet.spellcasting.spellbook = sheet.spellcasting.spells
+    sheet.spellcasting.spells = spellList(hero.prepared).filter((name) => sheet.spellcasting.spellbook.includes(name))
+  }
+  if (sheet.spellcasting && hero.classKey === 'ranger' && !sheet.spellcasting.spells.includes('Hunter’s Mark')) {
+    sheet.spellcasting.spells.push('Hunter’s Mark')
+  }
   sheet.ac = armorClass(sheet)
   let result = customizeSheet(sheet, hero.customization)
   for (const itemId of hero.equippedItems || []) result = equipItem(result, itemId, true)

@@ -1,0 +1,24 @@
+.forest-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.15rem; }
+.forest-art { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .4rem; }
+.forest-workspace h4 { color: var(--color-gold); font-weight: 650; margin-bottom: .35rem; }
+.forest-workspace blockquote { border-inline-start: 2px solid var(--color-gold); padding-inline-start: .7rem; font-style: italic; }
+.forest-people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.forest-people dt { font-weight: 650; }
+.forest-cues details { padding-block: .45rem; border-top: 1px solid var(--color-panel-2); }
+.forest-cues summary { cursor: pointer; min-height: 36px; align-content: center; }
+.forest-cues p { padding: .1rem 0 .45rem .8rem; }
+.forest-map { position: relative; width: 100%; margin-top: .5rem; min-height: 220px; aspect-ratio: 2 / 1; background: #12211b; border: 1px solid #536359; border-radius: .35rem; }
+.forest-terrain { position: absolute; pointer-events: none; }
+.forest-terrain--ring { inset: 20% 21% 22% 26%; border: 1px dashed #9baf9c; border-radius: 50%; }
+.forest-terrain--trail { inset: 15% 34% 11% 22%; border-right: 2px dashed #a8986b; border-radius: 0 70% 44% 0; transform: rotate(32deg); }
+.forest-terrain--camp { inset: 34% 20% 17%; border: 1px dashed #9baf9c; border-radius: 48%; background: radial-gradient(ellipse at center, #6e4a31 0, transparent 53%); }
+.forest-terrain--brook { inset: 7% 36% 7% 37%; border-left: 4px solid #6d8b8b; border-radius: 40% 40% 20% 45%; transform: rotate(13deg); }
+.forest-terrain--fall { inset: 25% 21% 19%; border: 1px dashed #a8986b; border-radius: 64% 38% 58% 42%; transform: rotate(-15deg); }
+.forest-stone { position: absolute; width: .75rem; height: 1.15rem; background: #7d8d80; border-radius: .2rem .3rem .1rem .1rem; transform: translate(-50%, -50%) rotate(9deg); }
+.forest-pin { position: absolute; transform: translate(-50%, -50%); border: 1px solid #9baf9c; border-radius: .3rem; padding: .25rem .4rem; min-height: 34px; background: #192922; font-size: .75rem; color: #f0e9d8; white-space: nowrap; }
+.forest-pin[aria-pressed="true"] { border-color: var(--color-gold); background: #3a3023; }
+.forest-workspace :focus-visible { outline: 2px solid var(--color-gold); outline-offset: 3px; }
+.forest-player { max-width: 76rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2rem); display: grid; gap: 1rem; }
+.forest-player h1 { font-size: clamp(1.7rem, 4vw, 2.7rem); color: var(--color-gold); }
+.forest-player p { max-width: 65ch; font: 1.15rem/1.6 Georgia, serif; }
+body:has(.forest-player) .sr-preview-bar { display: none; }

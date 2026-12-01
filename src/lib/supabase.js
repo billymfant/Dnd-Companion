@@ -6,7 +6,7 @@ import { createClient } from '@supabase/supabase-js'
 // Vite exposes on `import.meta.env` (any var prefixed with VITE_).
 // These live in the .env file and are NEVER hardcoded here.
 // ---------------------------------------------------------------
-const isLocalPreview = import.meta.env.DEV && import.meta.env.VITE_SPIRIT_PREVIEW === 'true'
+export const isLocalPreview = import.meta.env.DEV && import.meta.env.VITE_SPIRIT_PREVIEW === 'true'
 const supabaseUrl = isLocalPreview
   ? `${window.location.origin}/__preview`
   : import.meta.env.VITE_SUPABASE_URL

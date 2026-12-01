@@ -72,8 +72,8 @@ page.on('pageerror', e => errors.push(e.message))
 async function noOverflow(label) { assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `${label}: no horizontal overflow`) }
 try {
   await page.goto(base)
-  await page.getByRole('link', { name: 'Enter the realm' }).click()
-  await page.getByRole('heading', { name: /Some worlds/ }).waitFor()
+  await page.getByRole('heading', { name: 'D&D Companion' }).waitFor()
+  await page.getByRole('navigation', { name: 'App sections' }).getByRole('link').last().waitFor()
   await page.screenshot({ path: 'artifacts/spirit/menu-desktop.png', fullPage: true })
   await page.setViewportSize({ width: 390, height: 844 })
   await noOverflow('mobile menu')

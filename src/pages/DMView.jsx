@@ -6,9 +6,11 @@ import DiceRoller from '../components/DiceRoller.jsx'
 import RulesLookup from '../components/RulesLookup.jsx'
 import SessionNotes from '../components/SessionNotes.jsx'
 import CampaignCodex from '../components/CampaignCodex.jsx'
+import StoryMap from '../components/StoryMap.jsx'
 
 // Tabs for the DM dashboard. Each phase fills one in.
 const TABS = [
+  { key: 'story', label: 'Story' },
   { key: 'party', label: '🛡 Party' },
   { key: 'combat', label: '⚔️ Combat' },
   { key: 'dice', label: '🎲 Dice' },
@@ -43,6 +45,7 @@ export default function DMView() {
         {TABS.map((t) => (
           <button
             key={t.key}
+            aria-pressed={tab === t.key}
             onClick={() => setTab(t.key)}
             className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition ${
               tab === t.key
@@ -64,6 +67,7 @@ export default function DMView() {
         {tab === 'rules' && <RulesLookup />}
         {tab === 'notes' && <SessionNotes sessionId={session?.id} />}
         {tab === 'codex' && <CampaignCodex sessionId={session?.id} />}
+        {tab === 'story' && <StoryMap key={session?.id} sessionId={session?.id} onOpenCombat={() => setTab('combat')} />}
       </main>
     </div>
   )
