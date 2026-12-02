@@ -6,6 +6,7 @@
 
 const str = { type: 'string' }
 const int = { type: 'integer' }
+const optionalInt = { type: ['integer', 'null'] }
 const strings = { type: 'array', items: str }
 const object = (properties) => ({
   type: 'object',
@@ -39,6 +40,10 @@ export const OUTLINE_SCHEMA = object({
       voice_tip: str,
       secret: str,
       first_page: int,
+      reward: str,
+      interactions: { type: 'array', items: object({
+        label: str, result: str, destinationTitle: str, suggested: { type: 'boolean' },
+      }) },
     }),
   },
   chapters: {
@@ -61,7 +66,13 @@ export const CHAPTER_SCHEMA = object({
       npcs: strings,
       encounters: {
         type: 'array',
-        items: object({ name: str, creatures: str, tactics: str, difficulty: str, page: int }),
+        items: object({
+          name: str, creatures: str, tactics: str, difficulty: str, page: int,
+          roster: { type: 'array', items: object({
+            name: str, count: int, hp: optionalInt, ac: optionalInt, initiativeModifier: optionalInt,
+            tactics: str, traits: str, approaches: str, loot: str, page: int,
+          }) },
+        }),
       },
       checks: {
         type: 'array',
@@ -96,6 +107,7 @@ export const OUTLINE_PROMPT = `Read the whole adventure and return its outline.
 - prep_checklist: what the DM should do before the first session (things to read twice, stat blocks to have ready, maps or handouts to print, decisions to make in advance).
 - watch_outs: places where a new DM is likely to get stuck or where the adventure can stall, each with a one-line way through.
 - npcs: every named character who matters, with what they want and one concrete tip for voicing them. Put hidden motives in "secret" and leave it empty if there is none.
+- For each NPC, supply short player approaches in "interactions" with consequence and exact destination title when the source gives one. Use an empty title for no linked scene. Mark an inferred DM option "suggested": true and keep it consistent with the source. In "reward", distinguish stated treasure, a loan or clue, and no reward specified. Do not invent loot.
 - chapters: split the book into sections the DM runs one after another, with exact PDF page ranges that together cover all adventure content. A short adventure (roughly 15 pages or fewer) is a single chapter. No chapter may span more than 40 pages; split longer ones into parts. Leave out covers, credits, licence pages and appendices that only hold stat blocks.
 - level_min and level_max: the character levels the book recommends; use 0 for both if it does not say.`
 
@@ -119,6 +131,7 @@ A scene is one situation in one place: a conversation, a room or area, a fight, 
 - dm_notes: what the DM needs to know that players do not, and how to run the scene step by step.
 - npcs: names of the characters present, spelled as in the list above when they are on it.
 - encounters: each fight or hazard, with the creatures and their numbers, how they behave, and how dangerous it is for the recommended party. "page" is where the stat block or encounter text is; use 0 if unknown.
+- Use "roster" for fixed enemy groups with source-confirmed counts. Use an empty roster for variable, unknown, or mixed fixed-and-variable groups, and preserve the original count guidance in "creatures". Include sourced HP, AC, and initiative modifier (or Dexterity modifier if no initiative is printed). Use null for unknown statistics. Include a short combat reference, ways to interact with each enemy, and drop information. If the source names no drop, say so and do not invent one. Distinguish your tactical suggestions from adventure canon.
 - checks: each roll the book calls for, with the DC as written ("15", or "none given").
 - clues and rewards: information and treasure the characters can gain here.
 - if_players: three to five likely things players try, including one unexpected one, and how to respond without stopping the game.

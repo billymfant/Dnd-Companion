@@ -1,15 +1,19 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import DMActionReference from '../components/DMActionReference.jsx'
 import CampaignLibrary from '../dm/CampaignLibrary.jsx'
 import ImportedRun from '../dm/ImportedRun.jsx'
 import { getCampaign } from '../dm/api.js'
-import TableTools from '../dm/TableTools.jsx'
-import { LIBRARY_KEY, savedCharacters } from '../dm/party.js'
+import SessionWorkspace from '../dm/SessionWorkspace.jsx'
+import { LIBRARY_KEY, partyMemberFromSheet, savedCharacters } from '../dm/party.js'
+import { downloadSessionBackup, makeSessionBackup, MAX_SESSION_BACKUP_BYTES, readSessionBackup } from '../dm/session-backup.js'
 import { IMPORTED_RUNS_KEY, restoreImportedRuns, startImportedRun, updateImportedRun } from '../dm/runs.js'
-import ForestSceneWorkspace from '../components/ForestSceneWorkspace.jsx'
+import ForestSceneWorkspace, { ForestSceneMap } from '../components/ForestSceneWorkspace.jsx'
 import { CLASSES } from '../data/srd/classes.js'
 import { campaign, restoreRuns, startRun, updateRun } from '../data/high-forest.js'
+import { wintersCrest } from '../data/winters-crest.js'
+import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
+import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { RealmHeader } from '../realm/components.jsx'
 
@@ -39,6 +43,9 @@ function CampaignRunner({ storageKey }) {
   const [allowMismatch, setAllowMismatch] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [startError, setStartError] = useState('')
+  const [starting, setStarting] = useState(false)
+  const [transferError, setTransferError] = useState('')
+  const [exporting, setExporting] = useState(false)
   const [library] = useState(() => {
     try { return savedCharacters(localStorage.getItem(LIBRARY_KEY)) } catch { return [] }
   })
@@ -46,12 +53,15 @@ function CampaignRunner({ storageKey }) {
   const [importedRuns, setImportedRuns] = useState(() => {
     try { return restoreImportedRuns(localStorage.getItem(IMPORTED_RUNS_KEY)) } catch { return [] }
   })
+  const [setup, setSetup] = useState(() => runs.length || importedRuns.length ? 'resume' : 'start')
   const run = runs.find((entry) => entry.id === activeId)
   const importedRun = importedRuns.find((entry) => entry.id === activeId)
   const scene = campaign.scenes.find(({ id }) => id === run?.sceneId)
   const ready = imported.filter((entry) => entry.status === 'ready')
   const chosen = ready.find((entry) => entry.id === campaignId)
-  const levels = chosen ? [chosen.levelMin, chosen.levelMax] : [campaign.level, campaign.level]
+  const localPackage = findLocalCampaign(campaignId)
+  const levels = chosen ? [chosen.levelMin, chosen.levelMax] : localPackage ?
+    [localPackage.level_min, localPackage.level_max] : [campaign.level, campaign.level]
   const mismatch = levels[0] > 0 && party.some((character) => character.level < levels[0] || character.level > levels[1])
   const levelText = levels[0] === levels[1] ? `level ${levels[0]}` : `levels ${levels[0]}–${levels[1]}`
 
@@ -84,14 +94,16 @@ function CampaignRunner({ storageKey }) {
   }
 
   async function begin() {
-    if (!party.length || !campaignId || (mismatch && !allowMismatch)) return
+    if (starting || !party.length || !campaignId || (mismatch && !allowMismatch)) return
     setStartError('')
-    if (chosen) {
+    if (chosen || localPackage) {
+      setStarting(true)
       try {
-        const newRun = startImportedRun((await getCampaign(chosen.id)).package, party)
+        const newRun = startImportedRun(localPackage ?? (await getCampaign(chosen.id)).package, party)
         saveImported([newRun, ...importedRuns])
         setActiveId(newRun.id)
       } catch (error) { setStartError(error.message) }
+      finally { setStarting(false) }
       return
     }
     if (campaignId !== campaign.id) return
@@ -104,21 +116,72 @@ function CampaignRunner({ storageKey }) {
     save(runs.map((entry) => entry.id === activeId ? updateRun(entry, changes) : entry))
   }
 
+  async function exportSession() {
+    const active = run ?? importedRun
+    if (!active || exporting) return
+    setTransferError('')
+    setExporting(true)
+    try {
+      const pkg = run || findLocalCampaign(active.campaignId) ? undefined :
+        active.packageSnapshot ?? (await getCampaign(active.campaignId)).package
+      downloadSessionBackup(makeSessionBackup(active, pkg), active.campaignTitle ?? campaign.title)
+    } catch (error) { setTransferError(error.message) }
+    finally { setExporting(false) }
+  }
+
+  async function restoreSession(event) {
+    const input = event.currentTarget
+    const [file] = input.files
+    input.value = ''
+    if (!file) return
+    setTransferError('')
+    try {
+      if (file.size > MAX_SESSION_BACKUP_BYTES) throw new Error('This backup is too large.')
+      const restored = readSessionBackup(await file.text())
+      const next = [restored.run, ...(restored.forest ? runs : importedRuns)]
+      localStorage.setItem(restored.forest ? storageKey : IMPORTED_RUNS_KEY, JSON.stringify(next))
+      if (restored.forest) setRuns(next)
+      else setImportedRuns(next)
+      setSaveError(false)
+      setActiveId(restored.run.id)
+    } catch (error) { setTransferError(error.message) }
+  }
+
   return <div className="sr-app">
     <RealmHeader back="/menu" />
-    <main className="mx-auto max-w-5xl space-y-5 px-4 py-6">
+    <main className="dm-workspace space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl text-gold">Run a game</h1>
-        {(run || importedRun) && <button className={button} onClick={() => setActiveId(null)}>Session library</button>}
+        {(run || importedRun) && <div className="flex flex-wrap gap-2">
+          <button type="button" className="dm-control" disabled={exporting} onClick={exportSession}>
+            {exporting ? 'Preparing backup…' : 'Export session'}
+          </button>
+          <button className="dm-control" onClick={() => {
+          setSetup('resume')
+          setTransferError('')
+          setActiveId(null)
+        }}>← Session library</button></div>}
       </header>
       {saveError && <p role="alert">Browser storage is unavailable. This session may be lost on reload.</p>}
-      {!run && !importedRun && <CampaignLibrary onChange={setImported} />}
-      <DMActionReference />
+      {transferError && <p role="alert">{transferError}</p>}
+      {!run && !importedRun && <>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Session setup">
+          {[['resume', 'Resume a session'], ['start', 'Start a game'], ['import', 'Import a campaign']].map(([key, label]) =>
+            <button type="button" className="dm-control" key={key} aria-pressed={setup === key} onClick={() => setSetup(key)}>{label}</button>)}
+        </div>
+        <div hidden={setup !== 'import'}><CampaignLibrary onChange={setImported} /></div>
+      </>}
       {importedRun ? <ImportedRun key={importedRun.id} run={importedRun}
+        localPackage={findLocalCampaign(importedRun.campaignId) ?? importedRun.packageSnapshot}
         onChange={(changes, pkg) => saveImported(importedRuns.map((entry) => entry.id === importedRun.id ? updateImportedRun(entry, changes, pkg) : entry))} />
       : !run ? <>
-        {runs.length + importedRuns.length > 0 && <section className={panel} aria-labelledby="dm-saved">
+        {setup === 'resume' && <section className={panel} aria-labelledby="dm-saved">
           <h2 id="dm-saved" className="text-xl text-gold">Saved sessions</h2>
+          <label className="grid gap-1">
+            Restore a session backup
+            <input type="file" accept=".json,application/json" onChange={restoreSession} />
+          </label>
+          {!runs.length && !importedRuns.length && <p>No saved sessions yet. Choose Start a game to create one.</p>}
           <ul className="grid gap-2">
             {importedRuns.map((entry) => <li key={entry.id}>
               <button className={button} onClick={() => setActiveId(entry.id)}>
@@ -127,11 +190,12 @@ function CampaignRunner({ storageKey }) {
             </li>)}
             {runs.map((entry) => <li key={entry.id}>
               <button className={button} onClick={() => setActiveId(entry.id)}>
-                {entry.finished ? 'Review' : 'Resume'} · {entry.party.map((hero) => hero.name).join(', ')} · {campaign.scenes.find(({ id }) => id === entry.sceneId).title}
+                {entry.finished ? 'Review' : 'Resume'} · {campaign.title} · {campaign.scenes.find(({ id }) => id === entry.sceneId).title}
               </button>
             </li>)}
           </ul>
         </section>}
+        {setup === 'start' && <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section className={panel} aria-labelledby="dm-party">
           <h2 id="dm-party" className="text-xl text-gold">1. Make a party</h2>
           <p>Enter the characters your players have chosen. Keep their full sheets handy at the table.</p>
@@ -165,50 +229,82 @@ function CampaignRunner({ storageKey }) {
         </section>
         <section className={panel} aria-labelledby="dm-campaign">
           <h2 id="dm-campaign" className="text-xl text-gold">2. Choose a campaign</h2>
-          <label className="grid max-w-lg gap-1">Campaign<select aria-label="Campaign" className={field} value={campaignId} onChange={(event) => setCampaignId(event.target.value)}>
+          <label className="grid max-w-lg gap-1">Campaign<select aria-label="Campaign" className={field} value={campaignId} onChange={(event) => {
+            setCampaignId(event.target.value)
+            setAllowMismatch(false)
+            setStartError('')
+          }}>
             <option value="">Select a campaign</option>
+            {localCampaigns.map((entry) => <option key={entry.id} value={entry.id}>
+              {entry.title} · {entry.level_min === entry.level_max ? `Level ${entry.level_min}` : `Levels ${entry.level_min}–${entry.level_max}`}
+            </option>)}
             {ready.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}{entry.levelMin > 0 ? ` · Levels ${entry.levelMin}–${entry.levelMax}` : ''}</option>)}
             <option value={campaign.id}>{campaign.title} · Level {campaign.level} (built-in example)</option>
           </select></label>
+          {localPackage?.id === wintersCrest.id && <section className="grid gap-2" aria-label="Winter’s Crest premades">
+            <h3 className="text-lg text-gold">Level-5 premades</h3>
+            <p className="text-sm text-muted">Add any of these characters to the party, or open a sheet to share with a player.</p>
+            <ul className="grid gap-2">{winterPremades.map((preset) => {
+              const added = party.some(({ sourceId }) => sourceId === preset.id)
+              return <li key={preset.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-2 pb-2">
+                <div><strong>{preset.name}</strong><p className="text-sm text-muted">{preset.subclass} · {preset.role}</p></div>
+                <div className="flex flex-wrap gap-2">
+                  <Link className="dm-control" to={`/companion/premades/${preset.id}`} target="_blank" rel="noopener noreferrer"
+                    aria-label={`Open ${preset.name}’s sheet`}>Sheet ↗</Link>
+                  <button type="button" className={button} disabled={added} aria-label={`Add ${preset.name} to the party`}
+                    onClick={() => {
+                      const member = partyMemberFromSheet({ id: preset.id, sheet: makeWinterPremade(preset) })
+                      setParty((current) => [...current, member])
+                      setAllowMismatch(false)
+                    }}>{added ? 'Added' : 'Add'}</button>
+                </div>
+              </li>
+            })}</ul>
+          </section>}
           {campaignId && mismatch && <label className="flex items-center gap-2">
             <input type="checkbox" checked={allowMismatch} onChange={(event) => setAllowMismatch(event.target.checked)} />
             Continue with this party. The adventure recommends {levelText}.
           </label>}
-          <button className={button} disabled={!party.length || !campaignId || (mismatch && !allowMismatch)} onClick={begin}>Start session</button>
+          <button className={button} disabled={starting || !party.length || !campaignId || (mismatch && !allowMismatch)} onClick={begin}>{starting ? 'Opening campaign…' : 'Start session'}</button>
           {startError && <p role="alert">⚠ {startError}</p>}
         </section>
-      </> : <>
-        <div>
-          <h2 className="text-xl text-gold">{campaign.title}</h2>
-          <p>{run.party.map((hero) => `${hero.name} (Lv. ${hero.level})`).join(' · ')}</p>
-          <p className="text-sm text-muted">{campaign.credit} · Progress saves in this browser.</p>
-        </div>
-        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <nav className={panel} aria-label="Campaign locations">
+        </div>}
+        <DMActionReference />
+      </> : <ForestRun key={run.id} run={run} scene={scene} onChange={changeRun} />}
+    </main>
+  </div>
+}
+
+function ForestRun({ run, scene, onChange }) {
+  const [tool, setTool] = useState('scene')
+
+  function goTo(sceneId) {
+    onChange({ sceneId })
+    setTool('scene')
+  }
+
+  return <SessionWorkspace title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
+    party={run.party} combat={run.combat} onCombat={(combat) => onChange({ combat })}
+    notes={run.notes} onNotes={(notes) => onChange({ notes })}
+    map={<ForestSceneMap key={scene.id} scene={scene} />}
+    locations={<nav className={panel} aria-label="Campaign locations">
             <h3 className="text-lg text-gold">Locations</h3>
             <ol className="grid gap-2">
               {campaign.scenes.map(({ id, title }) => <li key={id}><button
                 className={`${button} w-full text-left ${id === scene.id ? 'bg-gold-soft font-bold' : ''}`}
                 aria-current={id === scene.id ? 'location' : undefined}
-                onClick={() => changeRun({ sceneId: id })}>{title}</button></li>)}
+                onClick={() => goTo(id)}>{title}</button></li>)}
             </ol>
-          </nav>
-          <article className={panel}>
-            <TableTools combat={run.combat} onCombat={(combat) => changeRun({ combat })} party={run.party} />
-            <h3 className="text-2xl text-gold">{scene.title}</h3>
+          </nav>}>
+          <article className={panel} aria-label="Scene narration">
             <ForestSceneWorkspace key={scene.id} scene={scene} />
-            <label className="grid gap-1">Session notes<textarea rows={4} className={field} value={run.notes}
-              onChange={(event) => changeRun({ notes: event.target.value })} /></label>
             <div className="flex flex-wrap gap-2">
-              {scene.next.map((id) => <button key={id} className={button} onClick={() => changeRun({ sceneId: id })}>
+              {scene.next.map((id) => <button key={id} className={button} onClick={() => goTo(id)}>
                 Continue to {campaign.scenes.find((entry) => entry.id === id).title}
               </button>)}
               {!scene.next.length && (run.finished ? <p role="status">Session complete</p> :
-                <button className={button} onClick={() => changeRun({ finished: true })}>Finish session</button>)}
+                <button className={button} onClick={() => onChange({ finished: true })}>Finish session</button>)}
             </div>
           </article>
-        </div>
-      </>}
-    </main>
-  </div>
+    </SessionWorkspace>
 }

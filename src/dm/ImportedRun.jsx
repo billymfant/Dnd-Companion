@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { getCampaign, askHelper } from './api.js'
 import { startCombat } from './combat.js'
 import { toggleFound } from './runs.js'
-import TableTools from './TableTools.jsx'
+import SessionWorkspace from './SessionWorkspace.jsx'
+import AdventureMap from './AdventureMap.jsx'
+import { WinterClock, WinterMap } from './WinterSiege.jsx'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
 const field = 'rounded border border-panel-2 bg-ink px-3 py-2 text-parchment'
@@ -45,13 +48,40 @@ function Overview({ pkg }) {
   </article>
 }
 
-function Npc({ npc }) {
+function Npc({ npc, children }) {
   return <div className="grid gap-1 rounded border border-panel-2 p-3">
     <strong>{npc.name}{npc.role && <span className="font-normal text-muted"> · {npc.role}</span>}</strong>
     {npc.wants && <span><em>Wants:</em> {npc.wants}</span>}
     {npc.personality && <span><em>Manner:</em> {npc.personality}</span>}
     {npc.voice_tip && <span><em>Playing them:</em> {npc.voice_tip}</span>}
     {npc.secret && <details><summary className="cursor-pointer text-gold">Secret (DM only)</summary><span>{npc.secret}</span></details>}
+    {npc.reward && <p><strong>Loot or reward:</strong> {npc.reward}</p>}
+    {children}
+  </div>
+}
+
+function Decisions({ choices, scope, run, onChange, scenes }) {
+  if (!choices?.length) return null
+  const recorded = run.decisions ?? {}
+  return <div className="grid gap-2">
+    {choices.map((choice, index) => {
+      const { label, result, destination, suggested, destinationTitle } = choice
+      const id = choice.id ?? `${scope}-${index}`
+      const target = scenes.find((entry) => entry.id === destination ||
+        (destinationTitle && entry.title.toLowerCase() === destinationTitle.toLowerCase()))
+      return <details key={id} className="rounded border border-panel-2 p-2">
+        <summary className="cursor-pointer">{label}{recorded[id] ? ' · recorded' : ''}</summary>
+        <p className="my-2">{suggested && <strong>DM option: </strong>}{result}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={button} aria-pressed={Boolean(recorded[id])}
+            onClick={() => onChange({ decisions: { ...recorded, [id]: !recorded[id] } })}>
+            {recorded[id] ? 'Undo recorded choice' : 'Record this choice'}
+          </button>
+          {target && target.id !== run.sceneId && <button type="button" className={button}
+            onClick={() => onChange({ sceneId: target.id, decisions: { ...recorded, [id]: true } })}>Open {target.title}</button>}
+        </div>
+      </details>
+    })}
   </div>
 }
 
@@ -112,33 +142,55 @@ function AskHelper({ campaignId, sceneId, run }) {
   </section>
 }
 
-function Scene({ pkg, scene, run, onChange }) {
+function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local }) {
   const chapter = pkg.chapters.find((c) => c.id === scene.chapterId)
   const here = pkg.npcs.filter((npc) => scene.npcIds.includes(npc.id))
   const order = pkg.scenes.map((s) => s.id)
   const nextInBook = pkg.scenes[order.indexOf(scene.id) + 1]
-  const linked = scene.leads_to.filter((link) => link.sceneId)
+  const linked = scene.leads_to.filter((link) => link.sceneId && (!link.requires || run.decisions?.[link.requires]))
   return <article className={panel}>
     <header className="grid gap-1">
       <p className="text-sm text-muted">{[chapter?.title, KIND[scene.kind], pages(scene.page_start, scene.page_end)].filter(Boolean).join(' · ')}</p>
-      <h3 className="!text-2xl text-gold">{scene.title}</h3>
-      <p>{scene.summary}</p>
+      {scene.summary && <p>{scene.summary}</p>}
     </header>
-    {scene.read_aloud && <section className="grid gap-1"><h4 className={heading}>Read aloud</h4>
-      <blockquote className="border-l-2 border-gold pl-3 italic">{scene.read_aloud}</blockquote></section>}
+    {scene.read_aloud && <section className="grid gap-1">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className={heading}>Read aloud</h4>
+        <Link className="sr-secondary" to={`/scenes/shared#${new URLSearchParams({ title: scene.title, read: scene.read_aloud })}`}
+          target="_blank" rel="noopener noreferrer">Open player view ↗</Link>
+      </div>
+      <blockquote className="border-l-2 border-gold pl-3 italic">{scene.read_aloud}</blockquote>
+    </section>}
     {scene.dm_notes && <section className="grid gap-1"><h4 className={heading}>How to run it (DM only)</h4>
       <div className="whitespace-pre-wrap">{scene.dm_notes}</div></section>}
     {scene.dm_tip && <p className="rounded border border-panel-2 p-3"><strong>Tip for a new DM:</strong> {scene.dm_tip}</p>}
+    {onSiege && ['siege', 'hostage'].includes(scene.id) && <div>
+      <button type="button" className={button} onClick={onSiege}>Open siege clock</button>
+    </div>}
+    <Decisions choices={scene.decisions} scope={scene.id} run={run} onChange={onChange} scenes={pkg.scenes} />
     {here.length > 0 && <section className="grid gap-2"><h4 className={heading}>Who is here</h4>
-      <div className="grid gap-2 md:grid-cols-2">{here.map((npc) => <Npc key={npc.id} npc={npc} />)}</div></section>}
+      <div className="grid gap-2 md:grid-cols-2">{here.map((npc) => <Npc key={npc.id} npc={npc}>
+        <Decisions choices={npc.interactions?.filter((choice) => !choice.sceneIds || choice.sceneIds.includes(scene.id))}
+          scope={npc.id} run={run} onChange={onChange} scenes={pkg.scenes} />
+      </Npc>)}</div></section>}
     {scene.encounters.length > 0 && <section className="grid gap-2"><h4 className={heading}>Encounters</h4>
       {scene.encounters.map((enc, i) => <div key={i} className="grid gap-1 rounded border border-panel-2 p-3">
         <strong>{enc.name}{enc.page > 0 && <span className="font-normal text-muted"> · p. {enc.page}</span>}</strong>
         {enc.creatures && <span><em>Creatures:</em> {enc.creatures}</span>}
         {enc.difficulty && <span><em>How dangerous:</em> {enc.difficulty}</span>}
         {enc.tactics && <span><em>How they act:</em> {enc.tactics}</span>}
+        {enc.roster?.map((creature) => <details key={creature.name} className="rounded border border-panel-2 p-2">
+          <summary className="cursor-pointer">{creature.count} × {creature.name}{creature.hp != null && ` · ${creature.hp} HP`}{creature.ac != null && ` · AC ${creature.ac}`}</summary>
+          <div className="grid gap-2 pt-2">
+            {creature.approaches && <p><strong>What players can try:</strong> {creature.approaches}</p>}
+            {creature.tactics && <p><strong>In combat:</strong> {creature.tactics}</p>}
+            {creature.traits && <p><strong>Special rules:</strong> {creature.traits}</p>}
+            <p><strong>Loot:</strong> {creature.loot || 'No loot specified in the imported breakdown.'}</p>
+            {creature.page > 0 && <p className="text-sm text-muted">PDF p. {creature.page}</p>}
+          </div>
+        </details>)}
         <div><button type="button" className={button} disabled={Boolean(run.combat)}
-          onClick={() => onChange({ combat: startCombat({ party: run.party, creatures: enc.creatures }) })}>
+          onClick={() => onStartCombat(startCombat({ party: run.party, creatures: enc.creatures, roster: enc.roster }))}>
           {run.combat ? 'A fight is already running' : 'Run this fight'}</button></div>
       </div>)}</section>}
     {scene.checks.length > 0 && <section className="grid gap-2"><h4 className={heading}>Rolls to call for</h4>
@@ -154,18 +206,17 @@ function Scene({ pkg, scene, run, onChange }) {
       {scene.if_players.map((item, i) => <details key={i} className="rounded border border-panel-2 p-3">
         <summary className="cursor-pointer">{item.situation}</summary><p className="pt-2">{item.response}</p></details>)}</section>}
 
-    <AskHelper key={scene.id} campaignId={pkg.id} sceneId={scene.id} run={run} />
-
-    <label className="grid gap-1">Session notes<textarea rows={4} className={field} value={run.notes} onChange={(e) => onChange({ notes: e.target.value })} /></label>
+    {!local && <AskHelper key={scene.id} campaignId={pkg.id} sceneId={scene.id} run={run} />}
 
     <section className="grid gap-2" aria-label="Where next">
       <h4 className={heading}>Where next</h4>
       <div className="flex flex-wrap gap-2">
-        {linked.map((link) => <button key={link.sceneId} className={`${button} text-left`} onClick={() => onChange({ sceneId: link.sceneId })}>
+        {linked.map((link) => <button key={`${link.sceneId}-${link.when}`} className={`${button} text-left`} onClick={() => onChange({ sceneId: link.sceneId })}>
           {pkg.scenes.find((s) => s.id === link.sceneId).title}{link.when && <span className="block text-sm text-muted">{link.when}</span>}</button>)}
-        {nextInBook && !linked.some((link) => link.sceneId === nextInBook.id) &&
+        {!pkg.manualPaths && nextInBook && !linked.some((link) => link.sceneId === nextInBook.id) &&
           <button className={button} onClick={() => onChange({ sceneId: nextInBook.id })}>Next in the book: {nextInBook.title}</button>}
-        {!nextInBook && (run.finished ? <p role="status">Adventure complete</p> : <button className={button} onClick={() => onChange({ finished: true })}>Finish the adventure</button>)}
+        {(scene.ending || !nextInBook) &&
+          (run.finished ? <p role="status">Adventure complete</p> : <button className={button} onClick={() => onChange({ finished: true })}>Finish the adventure</button>)}
       </div>
       {scene.leads_to.filter((link) => !link.sceneId).map((link, i) => <p key={i} className="text-sm text-muted">Also possible: {link.title}{link.when && ` (${link.when})`}</p>)}
     </section>
@@ -173,19 +224,23 @@ function Scene({ pkg, scene, run, onChange }) {
 }
 
 // The at-the-table view for an imported campaign.
-export default function ImportedRun({ run, onChange }) {
-  const [pkg, setPkg] = useState(null)
+export default function ImportedRun({ run, onChange, localPackage = null }) {
+  const [fetched, setPkg] = useState(null)
+  const pkg = localPackage ?? fetched
   const [error, setError] = useState('')
-  const [showOverview, setShowOverview] = useState(run.visited.length <= 1 && !run.notes)
+  const [showOverview, setShowOverview] = useState(!localPackage && run.visited.length <= 1 && !run.notes)
+  const [tool, setTool] = useState('scene')
+  const isWinter = localPackage?.id === 'winters-crest'
   const top = useRef(null)
 
   useEffect(() => {
+    if (localPackage) return undefined
     let alive = true
     getCampaign(run.campaignId)
       .then((data) => { if (alive) data.package ? setPkg(data.package) : setError('This campaign is not ready yet.') })
       .catch((e) => { if (alive) setError(e.message) })
     return () => { alive = false }
-  }, [run.campaignId])
+  }, [run.campaignId, localPackage])
 
   if (error) return <p role="alert">⚠ {error} Your session notes are safe: {run.notes || '(none yet)'}</p>
   if (!pkg) return <p role="status">Opening {run.campaignTitle}…</p>
@@ -193,18 +248,23 @@ export default function ImportedRun({ run, onChange }) {
   const scene = pkg.scenes.find((s) => s.id === run.sceneId) || pkg.scenes[0]
   const change = (changes) => {
     onChange(changes, pkg)
-    if (changes.sceneId) { setShowOverview(false); top.current?.scrollIntoView({ block: 'start' }) }
+    if (changes.sceneId) { setShowOverview(false); setTool('scene'); top.current?.scrollIntoView({ block: 'start' }) }
   }
 
-  return <>
-    <div ref={top} className="grid gap-1">
-      <h2 className="text-xl text-gold">{pkg.title}</h2>
-      <p>{run.party.map((hero) => `${hero.name} (Lv. ${hero.level} ${hero.className})`).join(' · ')}</p>
-      <p className="text-sm text-muted">{pkg.credit && `${pkg.credit} · `}Progress saves in this browser.</p>
-    </div>
-    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,2.4fr)]">
-      <nav className={`${panel} md:sticky md:top-4 md:max-h-[90vh] md:overflow-y-auto`} aria-label="Campaign scenes">
-        <button className={`${button} w-full text-left ${showOverview ? 'bg-gold-soft font-bold' : ''}`} onClick={() => setShowOverview(true)}>Before you play</button>
+  return <div ref={top}>
+    <SessionWorkspace title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
+      tool={tool} onTool={setTool} party={run.party} combat={run.combat} onCombat={(combat) => change({ combat })}
+      notes={run.notes} onNotes={(notes) => change({ notes })}
+      map={isWinter ? <WinterMap key={scene.id} initialFloor={scene.floor} /> :
+        localPackage && <AdventureMap key={scene.id} campaign={pkg} scene={scene} decisions={run.decisions}
+          onNavigate={(sceneId) => change({ sceneId })} />}
+      siege={isWinter && <WinterClock value={run.siege} rescued={run.decisions?.['soft-safe']}
+        onChange={(siege) => change({ siege })} onLastStand={() => change({ sceneId: 'last-stand' })} onDawn={() => change({ sceneId: 'dawn' })} />}
+      locations={<nav className={panel} aria-label="Campaign scenes">
+        <button className={`${button} w-full text-left ${showOverview ? 'bg-gold-soft font-bold' : ''}`} onClick={() => {
+          setShowOverview(true)
+          setTool('scene')
+        }}>Before you play</button>
         {pkg.chapters.map((chapter) => <div key={chapter.id} className="grid gap-2">
           <h3 className={heading}>{chapter.title}</h3>
           <ol className="grid gap-2">{chapter.sceneIds.map((id) => {
@@ -215,14 +275,15 @@ export default function ImportedRun({ run, onChange }) {
               {entry.title}{run.visited.includes(id) && !current && <span className="text-sm text-muted"> · visited</span>}</button></li>
           })}</ol>
         </div>)}
-      </nav>
-      <div className="grid gap-4">
-      <TableTools combat={run.combat} onCombat={(combat) => change({ combat })} party={run.party} />
+      </nav>}>
       {showOverview
-        ? <div className="grid gap-4"><Overview pkg={pkg} /><AskHelper campaignId={pkg.id} sceneId="" run={run} />
+        ? <div className="grid gap-4"><Overview pkg={pkg} />{!localPackage && <AskHelper campaignId={pkg.id} sceneId="" run={run} />}
           <div><button className={button} onClick={() => change({ sceneId: scene.id })}>{run.visited.length > 1 ? `Back to ${scene.title}` : `Start at ${scene.title}`}</button></div></div>
-        : <Scene pkg={pkg} scene={scene} run={run} onChange={change} />}
-      </div>
-    </div>
-  </>
+        : <Scene pkg={pkg} scene={scene} run={run} onChange={change} local={Boolean(localPackage)}
+          onSiege={isWinter ? () => setTool('siege') : undefined} onStartCombat={(combat) => {
+          change({ combat })
+          setTool('combat')
+        }} />}
+    </SessionWorkspace>
+  </div>
 }

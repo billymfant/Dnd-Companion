@@ -49,7 +49,7 @@ const quickChoices = [
 ]
 const fillerWords = new Set(['a', 'an', 'the', 'to', 'i', 'can', 'want', 'my', 'do'])
 
-export default function DMActionReference() {
+export default function DMActionReference({ embedded = false }) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
   const keywords = term.match(/[\p{L}\p{N}]+/gu)?.filter((word) => !fillerWords.has(word)) ?? []
@@ -60,8 +60,10 @@ export default function DMActionReference() {
     },
   )]).filter(([, entries]) => entries.length)
 
-  return <details className="rounded-lg border border-panel-2 bg-panel p-4">
-    <summary className="cursor-pointer font-semibold text-gold">5.5e DM Cheat Sheet</summary>
+  const Wrapper = embedded ? 'section' : 'details'
+  const Heading = embedded ? 'h3' : 'summary'
+  return <Wrapper className="rounded-lg border border-panel-2 bg-panel p-4">
+    <Heading className="font-semibold text-gold">5.5e DM Cheat Sheet</Heading>
     <div className="mt-4 space-y-4">
       <label className="grid gap-1">
         What does your player want to do?
@@ -91,5 +93,5 @@ export default function DMActionReference() {
         <a className="text-gold underline" href="https://www.dndbeyond.com/sources/dnd/br-2024/rules-glossary" target="_blank" rel="noreferrer">Official rules glossary</a>
       </p>
     </div>
-  </details>
+  </Wrapper>
 }

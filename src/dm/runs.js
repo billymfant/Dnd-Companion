@@ -19,6 +19,8 @@ export function startImportedRun(pkg, party) {
     finished: false,
     combat: null,
     found: {},
+    decisions: {},
+    siege: { minutes: 0, ultimatum: null, hostage: null },
   }
 }
 
@@ -33,6 +35,8 @@ export function updateImportedRun(run, changes, pkg) {
     finished: changes.finished ?? run.finished,
     combat: 'combat' in changes ? changes.combat : run.combat ?? null,
     found: changes.found ?? run.found ?? {},
+    decisions: changes.decisions ?? run.decisions ?? {},
+    siege: changes.siege ?? run.siege ?? { minutes: 0, ultimatum: null, hostage: null },
   }
 }
 

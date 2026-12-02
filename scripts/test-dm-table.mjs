@@ -7,10 +7,77 @@ import {
   removeCombatant, addCombatant, updateCombatant, missingInitiative, restoreCombat,
 } from '../src/dm/combat.js'
 import { savedCharacters, partyMemberFromSheet } from '../src/dm/party.js'
-import { toggleFound } from '../src/dm/runs.js'
+import { restoreImportedRuns, startImportedRun, toggleFound, updateImportedRun } from '../src/dm/runs.js'
+import { wintersCrest } from '../src/data/winters-crest.js'
+import { makeWinterPremade, winterPremades } from '../src/data/winter-party.js'
+import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
 
 // A fake random source that returns the given die faces in order.
 const faces = (sides, ...values) => { let i = 0; return () => (values[i++ % values.length] - 0.5) / sides }
+
+test('Winter’s Crest branches, NPCs, and encounter rosters resolve', () => {
+  const sceneIds = new Set(wintersCrest.scenes.map(({ id }) => id))
+  const npcIds = new Set(wintersCrest.npcs.map(({ id }) => id))
+  const decisionIds = new Set([
+    ...wintersCrest.npcs.flatMap(({ interactions }) => interactions.map(({ id }) => id)),
+    ...wintersCrest.scenes.flatMap(({ decisions }) => (decisions ?? []).map(({ id }) => id)),
+  ])
+  for (const scene of wintersCrest.scenes) {
+    for (const npc of scene.npcIds) assert.ok(npcIds.has(npc))
+    for (const lead of scene.leads_to) {
+      assert.ok(sceneIds.has(lead.sceneId))
+      if (lead.requires) assert.ok(decisionIds.has(lead.requires))
+    }
+    for (const entry of scene.encounters) assert.ok(entry.roster.every((creature) => creature.loot && creature.hp > 0 && creature.ac > 0))
+  }
+  const fight = wintersCrest.scenes.find(({ id }) => id === 'last-stand').encounters[0]
+  const combat = startCombat({ roster: fight.roster, random: faces(20, 10) })
+  const [king] = combat.combatants
+  assert.deepEqual([king.hp, king.ac, king.initiative], [161, 13, 11])
+  assert.match(king.note, /does not|lists no reward/)
+})
+
+test('campaign decisions and the siege clock survive reloading a session', () => {
+  const run = startImportedRun(wintersCrest, [{ name: 'Kestrel', level: 5 }])
+  const revised = updateImportedRun(run, {
+    sceneId: 'well', decisions: { 'tunnel-known': true },
+    siege: { minutes: 25, ultimatum: 0, hostage: 20 },
+  }, wintersCrest)
+  assert.deepEqual(restoreImportedRuns(JSON.stringify([revised])), [revised])
+})
+
+test('Winter’s Crest party has independent level-five sheets and usable combat stats', () => {
+  assert.equal(winterPremades.length, 5)
+  for (const preset of winterPremades) {
+    const sheet = makeWinterPremade(preset)
+    const member = partyMemberFromSheet({ id: preset.id, sheet })
+    assert.equal(member.level, 5)
+    assert.equal(member.hp, sheet.hp.max)
+    assert.ok(member.hp >= 20 && member.ac >= 10)
+    assert.equal(sheet.identity.subclass, preset.subclass)
+    if (sheet.spellcasting) assert.equal(sheet.spellcasting.slots[3].total, 2)
+    sheet.hp.current = 0
+    assert.ok(makeWinterPremade(preset).hp.current > 0)
+  }
+})
+
+test('portable session creates a new copy and retains external campaign breakdown when needed', () => {
+  const party = [{ name: 'Kestrel', level: 5 }]
+  const initial = startImportedRun(wintersCrest, party)
+  const changed = updateImportedRun(initial, {
+    sceneId: 'well', notes: 'Follow the ladder', decisions: { 'tunnel-known': true },
+    siege: { minutes: 25, ultimatum: 0, hostage: 20 },
+  }, wintersCrest)
+  const restored = readSessionBackup(JSON.stringify(makeSessionBackup(changed))).run
+  assert.notEqual(restored.id, changed.id)
+  assert.deepEqual(restored, { ...changed, id: restored.id })
+  const external = { ...wintersCrest, id: 'my-import' }
+  const externalRun = startImportedRun(external, party)
+  assert.throws(() => makeSessionBackup(externalRun), /breakdown/)
+  const snapshot = readSessionBackup(JSON.stringify(makeSessionBackup(externalRun, external)))
+  assert.equal(snapshot.run.packageSnapshot.scenes[0].title, external.scenes[0].title)
+  assert.throws(() => readSessionBackup(JSON.stringify({ version: 1, sheet: {} })), /session backup/)
+})
 
 test('dice: every face is reachable and expressions add up', () => {
   assert.equal(rollDie(20, () => 0), 1)

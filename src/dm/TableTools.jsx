@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { QUICK_DICE, rollD20, rollDie, rollExpression } from './dice.js'
 import {
   CONDITIONS, addCombatant, changeHp, missingInitiative, nextTurn, ordered, previousTurn,
@@ -66,6 +66,10 @@ function Row({ entry, active, combat, onCombat }) {
   const apply = (sign) => { if (value > 0) { onCombat(changeHp(combat, entry.id, sign * value)); setAmount('') } }
   const down = entry.hp === 0 && entry.maxHp !== null
   return <li className={`grid gap-2 rounded border p-3 ${active ? 'border-gold bg-gold-soft' : 'border-panel-2'}`} aria-current={active ? 'true' : undefined}>
+    {entry.note && <details>
+      <summary className="cursor-pointer text-sm text-gold">Tactics and loot for {entry.name}</summary>
+      <p className="whitespace-pre-wrap pt-2 text-sm">{entry.note}</p>
+    </details>}
     <div className="flex flex-wrap items-center gap-2">
       <label className="grid gap-1 text-sm">Init<input aria-label={`Initiative for ${entry.name}`} className={`${field} w-16`} type="number" value={entry.initiative ?? ''}
         onChange={(e) => onCombat(updateCombatant(combat, entry.id, { initiative: e.target.value }))} /></label>
@@ -142,18 +146,4 @@ export function CombatTracker({ combat, onCombat, party }) {
     </form>
     <p className="text-sm text-muted">Creature hit points and armor class come from the stat block in your adventure; type them in when the fight starts.</p>
   </section>
-}
-
-// Dice and combat together, collapsed until needed so the scene stays in view.
-export default function TableTools({ combat, onCombat, party }) {
-  const fighting = Boolean(combat)
-  const [open, setOpen] = useState(fighting)
-  useEffect(() => { if (fighting) setOpen(true) }, [fighting])
-  return <details className="@container rounded-lg border border-panel-2 bg-panel p-4" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-semibold text-gold">Dice and combat{combat ? ` · fight in progress, round ${combat.round}` : ''}</summary>
-    <div className="grid items-start gap-4 pt-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-      <DiceTray />
-      <CombatTracker combat={combat} onCombat={onCombat} party={party} />
-    </div>
-  </details>
 }

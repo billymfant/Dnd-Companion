@@ -5,6 +5,7 @@ import { useStore } from '../store/useStore.js'
 import { downloadCharacter } from '../lib/character-export.js'
 import { isSupabaseConfigured } from '../lib/supabase.js'
 import { makePremade, premades } from '../data/companion-premades.js'
+import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
 import GuidedBuilder from '../realm/GuidedBuilder.jsx'
 import { RealmHeader } from '../realm/components.jsx'
 import Login from './Login.jsx'
@@ -189,6 +190,12 @@ function Premades() {
       <h1 className="text-3xl text-gold">Premade characters</h1>
       <p>{premades.length} ready-to-play level 1 characters, two for each class. Every sheet includes what to do on a typical turn. Open one to read it, then add your own copy to My Characters.</p>
     </header>
+    <details className="cl-group">
+      <summary className="cursor-pointer font-semibold text-gold">The Winter’s Crest · Level-5 party</summary>
+      <ul className="mt-2 grid gap-2">{winterPremades.map((entry) => <li key={entry.id}>
+        <Link className="sr-secondary" to={`/companion/premades/${entry.id}`}>{entry.name} · {entry.subclass}</Link>
+      </li>)}</ul>
+    </details>
     <label className="sr-field max-w-xs">
       <span>Show class</span>
       <select value={classKey} onChange={(event) => setClassKey(event.target.value)}>
@@ -226,9 +233,10 @@ function LegacyPremade() {
 function PremadePreview({ onSave }) {
   const { id } = useParams()
   const [error, setError] = useState('')
-  const choice = premades.find((entry) => entry.id === id)
+  const winter = winterPremades.find((entry) => entry.id === id)
+  const choice = winter ?? premades.find((entry) => entry.id === id)
   if (!choice) return <Navigate to="/companion/premades" replace />
-  const sheet = makePremade(choice)
+  const sheet = winter ? makeWinterPremade(winter) : makePremade(choice)
   return <CharacterSheet sheet={sheet} back="/companion/premades" backLabel="Premade characters">
     <button className="sr-button" type="button" onClick={() => {
       try { onSave(sheet) } catch { setError('Could not save on this device. You can still print or export this sheet.') }

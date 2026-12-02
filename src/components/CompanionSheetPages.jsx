@@ -49,7 +49,7 @@ export default function CompanionSheetPages({ sheet }) {
       <header className="cs-page-header">
         <div><h2 id="cs-core">{identity.name}</h2><p>Character sheet</p></div>
         <Values entries={[
-          ['Class & level', `${sheet.class} · ${sheet.level}`],
+          ['Class & level', [sheet.class, sheet.level, identity.subclass].filter(Boolean).join(' · ')],
           ['Species', identity.race],
           ['Background', identity.background],
           ['Alignment', identity.alignment],

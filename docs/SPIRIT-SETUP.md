@@ -4,6 +4,25 @@
 
 Run `npm run preview:test` and open `http://localhost:5174/account`.
 Test ID: `admin`. Test password: `admin`.
+
+### Campaigns on another computer
+
+The authored DM Helper campaigns are included in the repository. Copy your
+local `public/campaign-maps/` folder to the same location in the new checkout
+to bring the original map images with you. If rebuilding the folder from your
+source files, use these filenames. Page numbers refer to the PDF viewer.
+
+| Folder under `public/campaign-maps/` | Files |
+| --- | --- |
+| `winters-crest` | `ground.jpg`, `upper.jpg`, and `basement.jpg` |
+| `dues-for-the-dead` | `24.png` and `25.png` |
+| `death-house` | `8.png` |
+| `frog-idol` | `8.png`, `14.png`, and `16.png` |
+
+Scene routes and DM notes work without the original images. To bring live
+session progress across, use **Export session**, then **Restore a session backup**
+in the new computer’s DM Helper.
+
 This starts a separate localhost-only preview backend and frontend, with an
 example adventure and an unwritten realm. It never bypasses production Auth or
 connects to the hosted database. Narration is explicitly labeled scripted until

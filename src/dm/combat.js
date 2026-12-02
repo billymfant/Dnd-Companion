@@ -31,17 +31,24 @@ export function parseCreatures(text) {
     })
 }
 
-export function combatant({ name, kind = 'monster', initiative = null, hp = null, maxHp = null, ac = null }) {
+export function combatant({ name, kind = 'monster', initiative = null, hp = null, maxHp = null, ac = null, note = '' }) {
   const max = number(maxHp) ?? number(hp)
-  return { id: newId(), name: String(name).trim().slice(0, 80) || 'Creature', kind, initiative: number(initiative), hp: number(hp) ?? max, maxHp: max, ac: number(ac), conditions: [], note: '' }
+  return { id: newId(), name: String(name).trim().slice(0, 80) || 'Creature', kind, initiative: number(initiative), hp: number(hp) ?? max, maxHp: max, ac: number(ac), conditions: [], note }
 }
 
 // Starts a fight: every party member, plus the creatures of an encounter.
 // Monsters get a rolled initiative; players tell the DM theirs.
-export function startCombat({ party = [], creatures = '', random = Math.random } = {}) {
+export function startCombat({ party = [], creatures = '', roster = [], random = Math.random } = {}) {
   const heroes = party.map((hero) => combatant({ name: hero.name, kind: 'player', hp: hero.hp, maxHp: hero.maxHp, ac: hero.ac }))
-  const monsters = parseCreatures(creatures).flatMap(({ count, name }) =>
-    Array.from({ length: count }, (_, i) => combatant({ name: count > 1 ? `${name} ${i + 1}` : name, initiative: rollDie(20, random) })))
+  const groups = roster.length ? roster : parseCreatures(creatures)
+  const monsters = groups.flatMap(({ count, name, hp, ac, initiativeModifier, tactics, traits, loot, page }) => {
+    const size = Number.isInteger(count) ? Math.min(Math.max(count, 0), 20) : 1
+    const note = [tactics, traits, loot && `Loot: ${loot}`, page > 0 && `PDF p. ${page}`].filter(Boolean).join('\n')
+    return Array.from({ length: size }, (_, i) => combatant({
+      name: size > 1 ? `${name} ${i + 1}` : name, hp, ac, note,
+      initiative: rollDie(20, random) + (number(initiativeModifier) ?? 0),
+    }))
+  })
   return { round: 1, turnId: null, combatants: [...heroes, ...monsters] }
 }
 
