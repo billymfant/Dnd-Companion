@@ -1,4 +1,5 @@
 import { ARMORS } from '../data/srd/armor.js'
+import { armorClassFor } from '../lib/dnd.js'
 import { singleCopyArtwork } from '../../supabase/functions/_shared/presentation.mjs'
 export const ABILITY_HELP = {
   strength: { name: 'Strength', short: 'Physical power', example: 'Lift a gate or swing a heavy weapon.' },
@@ -35,13 +36,14 @@ export function normalizeInventory(sheet) {
     return {...known,...source,id:String(source.id || `item-${i}`),name:String(known?.name || source.name || 'Unknown item'),qty:Number.isFinite(Number(source.qty)) ? Math.max(0,Number(source.qty)) : 1,weight:Number.isFinite(Number(source.weight)) && Number(source.weight)>0 ? Number(source.weight) : known?.weight || 0,type:known?.type || source.type || 'utility',slot:known?.slot || source.slot || 'pack',equipped:source.equipped === true,desc:String(source.desc || known?.desc || 'An item collected during your adventure.'),...(known?.armor ? {armor:{...known.armor}} : {armor:undefined})}
   })
 }
+// AC for the 2024/story sheet. The formula itself lives in lib/dnd.js
+// (armorClassFor) and is shared with the 2014 engine; this only reads the
+// slot-based inventory. A shield does nothing while a two-handed item is held.
 export function armorClass(sheet, inventory = normalizeInventory(sheet)) {
-  const mod = key => Math.floor((Number(sheet.abilities?.scores?.[key] ?? 10)-10)/2)
   const body = inventory.find(x => x.equipped && x.slot === 'body' && x.armor)
   const shield = !inventory.some(x => x.equipped && x.slot === 'hands') && inventory.some(x => x.equipped && x.slot === 'shield' && x.armor)
   const classKey = sheet.identity?.classKey || String(sheet.class || '').toLowerCase()
-  const base = body ? body.armor.base + (body.armor.dexCap === null ? mod('dexterity') : body.armor.dexCap === 0 ? 0 : Math.min(body.armor.dexCap,mod('dexterity'))) : 10 + mod('dexterity') + (classKey === 'barbarian' ? mod('constitution') : classKey === 'monk' && !shield ? mod('wisdom') : 0)
-  return base + (shield ? 2 : 0)
+  return armorClassFor({ classKey, scores: sheet.abilities?.scores, body: body ? { base: body.armor.base, dexCap: body.armor.dexCap } : null, shield })
 }
 export function equipItem(sheet,itemId,equipped) {
   const inventory = normalizeInventory(sheet)

@@ -1,53 +1,180 @@
-/* Tailwind v4 is imported with a single line. */
+/* Layer order for the whole app. Hand-written `sr-*` styles (spirit.css,
+   guided.css, hero.css) live in the `sr` layer: above Tailwind's reset, below
+   its utilities, so a utility class always wins over an element rule.
+   The same statement opens each of those files, so the order holds whichever
+   stylesheet the bundler emits first. */
+@layer theme, base, sr, components, utilities;
+
 @import "tailwindcss" source(none);
 @source "./";
 @source "../index.html";
 
+/* Cinzel, self-hosted (variable weight, Latin subset, 26 kB). */
+@font-face {
+  font-family: 'Cinzel';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/cinzel-latin.woff2') format('woff2');
+}
+
 /* ---------------------------------------------------------------
-   Dark fantasy theme tokens.
-   We expose a few custom colors so we can write `bg-ink`,
-   `text-gold`, `border-blood` etc. throughout the app.
+   THE palette (DESIGN.md): evergreen ink, moss surfaces, parchment
+   text, copper actions, sage status. This is the only place colors
+   are defined. Tailwind utilities (`bg-ink`, `text-gold`,
+   `border-panel-2`, …) and the `--sr-*` names used by the hand-written
+   stylesheets both resolve to these values.
+   Contrast ratios are listed against ink / panel / panel-2.
    --------------------------------------------------------------- */
-@theme {
-  --color-ink: #0a0a0f;        /* near-black page background */
-  --color-panel: #15151f;      /* card / panel background */
-  --color-panel-2: #1f1f2e;    /* slightly lighter panel */
-  --color-gold: #d4af37;       /* primary accent (gold) */
-  --color-gold-soft: #b8943020;/* faint gold for backgrounds */
-  --color-blood: #a01b1b;      /* danger / HP / DM accent */
-  --color-parchment: #e8e0cf;  /* main readable text */
-  --color-muted: #8a8a9a;      /* secondary text */
-  --font-display: 'Cinzel', ui-serif, Georgia, serif; /* chiseled heading font */
+@theme static {
+  --color-ink: oklch(16% .018 157);          /* page background */
+  --color-panel: oklch(20% .021 157);        /* moss surface */
+  --color-panel-2: oklch(24% .023 157);      /* raised moss surface */
+  --color-parchment: oklch(90% .025 85);     /* body text      14.3 / 13.4 / 12.1 */
+  --color-muted: oklch(72% .022 135);        /* secondary text  7.9 /  7.3 /  6.6 */
+  --color-gold: oklch(76% .085 65);          /* copper action   8.9 /  8.3 /  7.5 */
+  --color-gold-bright: oklch(82% .07 65);    /* copper, hover */
+  --color-gold-soft: oklch(76% .085 65 / .14); /* faint copper wash */
+  --color-on-gold: oklch(20% .023 60);       /* text on copper  8.3 */
+  --color-blood: oklch(76% .12 30);          /* danger text     8.6 /  8.0 /  7.3 */
+  --color-danger-fill: oklch(42% .12 28);    /* danger surface; parchment on it 6.7 */
+  --color-sage: oklch(74% .07 145);          /* status text     8.6 /  8.0 /  7.3 */
+  --color-sage-fill: oklch(45% .08 150);     /* status surface; parchment on it 5.7 */
+  --color-line: oklch(33% .022 152);         /* decorative dividers */
+  --color-line-strong: oklch(56% .03 145);   /* control borders 4.3 /  4.0 /  3.6 */
+
+  /* Legacy "heal" buttons use emerald; keep them on the sage scale. */
+  --color-emerald-600: var(--color-sage-fill);
+  --color-emerald-700: var(--color-sage-fill);
+
+  --font-display: 'Cinzel', ui-serif, Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Squarer corners, matching the 3px sr-* controls. */
+  --radius-md: .1875rem;
+  --radius-lg: .25rem;
+  --radius-xl: .375rem;
+  --radius-2xl: .5rem;
 }
 
-/* Base page styling */
-html,
-body,
-#root {
-  height: 100%;
+:root {
+  --sr-bg: var(--color-ink);
+  --sr-panel: var(--color-panel);
+  --sr-raised: var(--color-panel-2);
+  --sr-text: var(--color-parchment);
+  --sr-muted: var(--color-muted);
+  --sr-line: var(--color-line);
+  --sr-line-strong: var(--color-line-strong);
+  --sr-accent: var(--color-gold);
+  --sr-accent-bright: var(--color-gold-bright);
+  --sr-dark: var(--color-on-gold);
+  --sr-danger: var(--color-blood);
+  --sr-sage: var(--color-sage);
 }
 
-body {
-  margin: 0;
+@layer base {
+  html {
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    color: var(--color-parchment);
+    background-color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Chiseled serif for the big titles. Cinzel is all capitals, so it is
+     never tracked tighter than normal. */
+  .font-display,
+  h1 {
+    font-family: var(--font-display);
+    letter-spacing: .02em;
+  }
+
+  ::selection {
+    background: var(--color-gold);
+    color: var(--color-on-gold);
+  }
+
+  * {
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Accessibility floor. These rules are deliberately NOT in a layer:
+   unlayered styles beat every layer, so they hold on pages that use
+   `focus:outline-none`, `border-panel-2` on inputs or `text-[10px]`.
+   --------------------------------------------------------------- */
+
+/* One visible keyboard focus ring everywhere (8.9:1 on ink). */
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+/* Form controls and bordered buttons need a 3:1 boundary. */
+:where(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range'], [type='color']):not(:hover, :focus, [aria-invalid='true'], [class*='border-gold'], [class*='border-blood']) {
+  border-color: var(--color-line-strong);
+}
+:where(button, a, summary, [role='button'])[class~='border-panel-2']:not(:hover, :focus-visible) {
+  border-color: var(--color-line-strong);
+}
+:where(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--color-blood);
+}
+::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+/* Parchment on a danger surface, never parchment on salmon. */
+.bg-blood,
+[class~='bg-blood/70'] {
+  background-color: var(--color-danger-fill);
+}
+
+/* Legacy heal buttons: parchment on the sage surface (5.7:1). */
+.bg-emerald-600,
+.bg-emerald-700 {
+  background-color: var(--color-sage-fill);
   color: var(--color-parchment);
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  /* Dark vignette so the page edges fall into shadow. */
-  background-color: var(--color-ink);
-  background-image:
-    radial-gradient(120% 80% at 50% -10%, rgba(212, 175, 55, 0.06), transparent 60%),
-    radial-gradient(100% 100% at 50% 100%, rgba(160, 27, 27, 0.05), transparent 60%);
-  background-attachment: fixed;
 }
 
-/* Chiseled serif for the big titles (the brand + view headers). */
-.font-display,
-h1 {
-  font-family: var(--font-display);
-  letter-spacing: 0.02em;
+/* Nothing smaller than 12px. */
+[class*='text-[10px]'],
+[class*='text-[11px]'] {
+  font-size: .75rem;
 }
 
-/* A subtle scrollbar that fits the dark theme */
-* {
-  scrollbar-color: var(--color-panel-2) transparent;
+/* 16px controls on phones (also stops iOS zooming into focused fields). */
+@media (max-width: 760px) {
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

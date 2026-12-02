@@ -7,11 +7,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test scripts/test-realms.mjs scripts/test-character-images.mjs scripts/test-preview-login.mjs scripts/test-guided-adventure.mjs scripts/test-preview-live-ai.mjs scripts/test-greywake.mjs scripts/test-dm-helper.mjs && node scripts/test-character.mjs && node scripts/test-realm-db.mjs && node scripts/test-spirit-service.mjs && node scripts/test-rules.mjs && node scripts/test-education.mjs",
+    "test": "node --test scripts/test-realms.mjs scripts/test-character-images.mjs scripts/test-preview-login.mjs scripts/test-guided-adventure.mjs scripts/test-preview-live-ai.mjs scripts/test-greywake.mjs scripts/test-dm-helper.mjs scripts/test-dm-campaigns.mjs scripts/test-dm-table.mjs scripts/test-academy-data.mjs scripts/test-companion-premades.mjs scripts/test-companion-library.mjs && node scripts/test-character.mjs && node scripts/test-realm-db.mjs && node scripts/test-spirit-service.mjs && node scripts/test-rules.mjs && node scripts/test-rules-levelup.mjs && node scripts/test-education.mjs",
     "test:ui": "node scripts/e2e-spirit.mjs",
     "preview:test": "node scripts/preview-spirit.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@supabase/supabase-js": "^2.45.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

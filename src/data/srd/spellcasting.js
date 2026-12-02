@@ -49,6 +49,50 @@ export function spellsToChoose(classKey, level, abilityScore) {
   return Math.max(1, abilityModifier(abilityScore) + effLevel)
 }
 
+// Highest spell level this class can cast (and so learn/prepare) at a level:
+// the top slot it has. Pact Magic slots are all one level, capped at 5th.
+// 0 means "no spells yet" (non-casters, half casters at level 1).
+export function maxSpellLevel(classKey, level) {
+  const cfg = SPELLCASTING[classKey]
+  if (!cfg || !castsByLevel(classKey, level)) return 0
+  return Math.max(0, ...Object.keys(spellSlotMap(cfg.casterType, level)).map(Number))
+}
+
+// How many spells a prepared/spellbook caster may have prepared at once
+// (ability mod + level, half casters use half level, minimum 1). null for
+// casters who simply know their spells.
+export function prepareLimit(classKey, level, abilityScore) {
+  const cfg = SPELLCASTING[classKey]
+  if (!cfg || !castsByLevel(classKey, level) || cfg.prepType === 'known') return null
+  const effLevel = cfg.casterType === 'half' ? Math.floor(level / 2) : level
+  return Math.max(1, abilityModifier(abilityScore) + effLevel)
+}
+
+// What a character may pick when going from `fromLevel` to `toLevel`, given
+// the picks already on the build ({ cantrips:[], spells:[] }):
+//   known     -> up to the class's Spells Known for the new level
+//   spellbook -> a wizard copies 2 new spells into the book per level
+//   prepared  -> up to the new prepare limit (optional: prepared casters can
+//                change their list after any long rest)
+// abilityScore is the spellcasting ability AFTER this level's ASI.
+// Returns null for classes that do not cast at toLevel.
+export function levelUpSpellPicks(classKey, fromLevel, toLevel, abilityScore, current) {
+  const cfg = SPELLCASTING[classKey]
+  if (!cfg || !castsByLevel(classKey, toLevel)) return null
+  const haveCantrips = current?.cantrips?.length || 0
+  const haveSpells = current?.spells?.length || 0
+  let spells
+  if (cfg.prepType === 'spellbook') spells = Math.max(0, toLevel - fromLevel) * 2
+  else spells = Math.max(0, spellsToChoose(classKey, toLevel, abilityScore) - haveSpells)
+  return {
+    cantrips: Math.max(0, cantripsKnown(classKey, toLevel) - haveCantrips),
+    spells,
+    maxSpellLevel: maxSpellLevel(classKey, toLevel),
+    prepType: cfg.prepType,
+    optional: cfg.prepType === 'prepared',
+  }
+}
+
 // Back-compat alias used by the creation wizard (always level 1).
 export function levelOneSpellPicks(classKey, abilityScore, level = 1) {
   return spellsToChoose(classKey, level, abilityScore)
@@ -72,6 +116,8 @@ export function buildSpellcasting(classKey, level, abilityScore, picks) {
     cantrips: picks?.cantrips || [],
     known: cfg.prepType === 'prepared' ? [] : spells,
     prepared: spells,
+    // How many spells may be prepared at once (null for known-spell casters).
+    prepareLimit: prepareLimit(classKey, level, abilityScore),
     slots,
   }
 }

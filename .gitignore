@@ -31,3 +31,6 @@ scripts/5.5e.txt
 
 # Stray screenshots dropped in the project root
 /image.png
+
+# Imported campaigns (your adventure PDFs and their AI breakdowns) stay on this computer
+campaign-library/

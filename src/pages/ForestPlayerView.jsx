@@ -9,7 +9,7 @@ export default function ForestPlayerView() {
   if (!scene) return <Navigate to="/" replace />
   return <main className="forest-player">
     <h1>{scene.title}</h1>
-    <ForestSceneArt sceneId={scene.id} alt={`Illustrated arrival view of ${scene.title}.`} />
+    <ForestSceneArt sceneId={scene.id} alt={`Illustrated arrival view of ${scene.title}.`} priority />
     <p>{scene.read}</p>
   </main>
 }

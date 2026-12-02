@@ -21,3 +21,56 @@ export function compactBuild(input = {}) {
     classSkills: (Array.isArray(input.classSkills || sheet.classSkills)?input.classSkills || sheet.classSkills:[]).filter(v=>typeof v==='string').map(v=>v.slice(0,50)).slice(0,6),
   }
 }
+
+// Merges a saved builder draft over the defaults and repairs anything the
+// current rules data no longer knows (a class, species or background that was
+// renamed or removed, or damaged ability scores). Without this, an old draft in
+// localStorage crashed the builder on open. `rules` carries the valid options:
+// { classes: [{ key }], species: [name], backgrounds: { name: { abilities } }, starter(classKey) }.
+export function restoreDraft(defaults, saved, rules) {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return defaults
+  const draft = { ...defaults, ...saved }
+  const strings = (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []
+  for (const key of ['name', 'concept', 'strengths', 'weakness', 'details']) {
+    if (typeof draft[key] !== 'string') draft[key] = defaults[key] ?? ''
+  }
+
+  const classChanged = !rules.classes.some(({ key }) => key === draft.classKey)
+  if (classChanged) draft.classKey = defaults.classKey
+  if (!rules.species.includes(draft.species)) draft.species = defaults.species
+  if (!rules.backgrounds[draft.background]) draft.background = defaults.background
+
+  const scores = draft.abilities
+  const validScores = scores && typeof scores === 'object' && ABILITY_ORDER.every((key) =>
+    Number.isInteger(scores[key]) && scores[key] >= 8 && scores[key] <= 15)
+  if (classChanged || !validScores) {
+    draft.abilities = rules.starter(draft.classKey).abilities
+    draft.abilityMethod = 'standard'
+  }
+  if (!['standard', 'pointbuy'].includes(draft.abilityMethod)) draft.abilityMethod = 'standard'
+
+  const eligible = rules.backgrounds[draft.background].abilities
+  if (!eligible.includes(draft.boost2) || !eligible.includes(draft.boost1) || draft.boost1 === draft.boost2) {
+    const ordered = [...eligible].sort((a, b) => draft.abilities[b] - draft.abilities[a])
+    draft.boost2 = ordered[0]
+    draft.boost1 = ordered[1]
+  }
+
+  draft.classSkills = classChanged ? [] : strings(draft.classSkills)
+  draft.equippedItems = classChanged ? [] : strings(draft.equippedItems)
+  for (const key of ['cantrips', 'spells', 'prepared']) {
+    if (classChanged || (draft[key] !== undefined && !Array.isArray(draft[key]) && typeof draft[key] !== 'string')) draft[key] = []
+  }
+  if (draft.customization !== undefined && (!draft.customization || typeof draft.customization !== 'object' || Array.isArray(draft.customization))) {
+    delete draft.customization
+  }
+  return draft
+}
+const ABILITY_ORDER = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma']
+
+// True when switching class would throw away choices the player has made.
+export function hasClassChoices(hero, starterAbilities) {
+  const filled = (value) => Array.isArray(value) ? value.length > 0 : typeof value === 'string' && value.trim() !== ''
+  const scoresChanged = starterAbilities && ABILITY_ORDER.some((key) => hero.abilities?.[key] !== starterAbilities[key])
+  return Boolean(filled(hero.classSkills) || filled(hero.equippedItems) || filled(hero.cantrips) || filled(hero.spells) || scoresChanged)
+}

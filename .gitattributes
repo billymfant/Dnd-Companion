@@ -1,0 +1,9 @@
+# Keep line endings consistent across Windows and CI checkouts.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.cmd text eol=crlf

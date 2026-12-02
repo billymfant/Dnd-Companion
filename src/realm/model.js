@@ -1,4 +1,6 @@
 import { CLASSES } from '../data/srd/classes.js'
+import { POINT_BUY_COST, POINT_BUY_BUDGET, POINT_BUY_MIN, POINT_BUY_MAX, STANDARD_ARRAY } from '../data/srd/pointbuy.js'
+import { abilityModifier } from '../lib/dnd.js'
 import { customizeSheet, kitForClass, armorClass, equipItem } from './character.js'
 
 export const RULESETS = [
@@ -38,7 +40,7 @@ export function validateRealm({ name, ruleset, capacity, answers }) {
 export function starterHero(classKey, name = '') {
   const klass = CLASSES.find(c => c.key === classKey) || CLASSES[0]
   const order = [...new Set([...klass.primaryAbility, 'constitution', 'dexterity', ...ABILITY_KEYS])]
-  return { abilityMethod: 'standard', classSkills: [], name, classKey: klass.key, species: 'Human', background: 'Soldier', abilities: Object.fromEntries(order.map((k, i) => [k, [15,14,13,12,10,8][i]])), boost2: 'strength', boost1: 'constitution', concept: '', strengths: '', weakness: '', details: '' }
+  return { abilityMethod: 'standard', classSkills: [], name, classKey: klass.key, species: 'Human', background: 'Soldier', abilities: Object.fromEntries(order.map((k, i) => [k, STANDARD_ARRAY[i]])), boost2: 'strength', boost1: 'constitution', concept: '', strengths: '', weakness: '', details: '' }
 }
 
 export function validateHero(hero, ruleset) {
@@ -57,10 +59,9 @@ export function validateHero(hero, ruleset) {
   if (!['standard', 'pointbuy'].includes(method)) return 'Choose an ability score method.'
   if (Object.keys(hero.abilities || {}).length !== 6) return 'Assign all six ability scores.'
   if (method === 'pointbuy') {
-    const costs = {8:0,9:1,10:2,11:3,12:4,13:5,14:7,15:9}
-    if (values.some(v => !Number.isInteger(v) || v < 8 || v > 15) || values.reduce((sum,v) => sum + costs[v],0) > 27) return 'Point buy allows 27 points and six whole scores from 8 to 15.'
+    if (values.some(v => !Number.isInteger(v) || v < POINT_BUY_MIN || v > POINT_BUY_MAX) || values.reduce((sum,v) => sum + POINT_BUY_COST[v],0) > POINT_BUY_BUDGET) return `Point buy allows ${POINT_BUY_BUDGET} points and six whole scores from ${POINT_BUY_MIN} to ${POINT_BUY_MAX}.`
   }
-  if (method === 'standard' && JSON.stringify(values) !== JSON.stringify([8,10,12,13,14,15])) return 'Assign each standard array value exactly once.'
+  if (method === 'standard' && JSON.stringify(values) !== JSON.stringify([...STANDARD_ARRAY].sort((a,b) => a-b))) return 'Assign each standard array value exactly once.'
   if (!bg.abilities.includes(hero.boost2) || !bg.abilities.includes(hero.boost1) || hero.boost1 === hero.boost2) return 'Choose different background abilities for +2 and +1.'
   return ''
 }
@@ -73,7 +74,7 @@ export function buildStarterSheet(hero, ruleset) {
   const scores = { ...hero.abilities }
   scores[hero.boost2] += 2
   scores[hero.boost1] += 1
-  const mod = k => Math.floor((scores[k] - 10) / 2)
+  const mod = k => abilityModifier(scores[k])
   const hp = klass.hitDie + mod('constitution') + (hero.species === 'Dwarf' ? 1 : 0)
   const castingAbility = klass.spellcastingAbility || ({paladin:'charisma',ranger:'wisdom'})[klass.key]
   const sheet = {
@@ -81,10 +82,10 @@ export function buildStarterSheet(hero, ruleset) {
     identity: { name: hero.name.trim(), class: klass.name, classKey: klass.key, race: hero.species, background: hero.background, description: hero.concept, backstory: hero.details },
     abilities: { base: { ...hero.abilities }, scores, method: hero.abilityMethod || 'standard' },
     hp: { max: hp, current: hp, temp: 0 },
-    ac: 10 + mod('dexterity') + (klass.key === 'barbarian' ? mod('constitution') : klass.key === 'monk' ? mod('wisdom') : 0),
+    ac: 10, // replaced below by armorClass(sheet), the single AC formula
     speed: hero.species === 'Goliath' ? 35 : 30,
     originFeat: BACKGROUNDS_2024[hero.background].feat,
-    skills: [...new Set([...BACKGROUNDS_2024[hero.background].skills, ...(hero.classSkills || []).filter(s => klass.skillChoices.from.includes(s))])],
+    skills: [...new Set([...BACKGROUNDS_2024[hero.background].skills, ...(hero.classSkills || []).filter(s => klass.skillChoices.from.includes(s)).slice(0, klass.skillChoices.count)])],
     features: [{ name: BACKGROUNDS_2024[hero.background].feat, desc: 'Your background origin feat. Review its choices with the Spirit.' }],
     spellcasting: klass.casts || ['paladin','ranger'].includes(klass.key) ? { ability: castingAbility, dc: 10 + mod(castingAbility), attack: 2 + mod(castingAbility), slots: {1:{total:klass.key === 'warlock' ? 1 : 2,used:0}}, cantrips: spellList(hero.cantrips), spells: spellList(hero.spells), note: 'Confirm spell availability and preparation under the revised rules with the Spirit.' } : null,
     inventory: kitForClass(klass.key), currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },

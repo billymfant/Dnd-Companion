@@ -5,8 +5,10 @@ import { AuthProvider, RequireAccount } from './realm/AuthProvider.jsx'
 import MainMenu from './realm/Landing.jsx'
 import './realm/spirit.css'
 import './realm/guided.css'
-import PreviewBar from './realm/PreviewBar.jsx'
+import { isLocalPreview } from './lib/supabase-config.js'
 
+// The playtest bar exists only for the local AI-realm preview launcher.
+const PreviewBar = isLocalPreview ? lazy(() => import('./realm/PreviewBar.jsx')) : null
 const Login = lazy(() => import('./pages/Login.jsx'))
 const Companion = lazy(() => import('./pages/Companion.jsx'))
 const Academy = lazy(() => import('./pages/Academy.jsx'))
@@ -32,7 +34,7 @@ export default function App() {
   const pendingSignup = useStore((s) => s.pendingSignup)
 
   return (
-    <><PreviewBar/><AuthProvider><Suspense fallback={<div className="sr-app sr-loading" role="status">Opening the next chapter…</div>}><Routes>
+    <>{PreviewBar && <Suspense fallback={null}><PreviewBar/></Suspense>}<AuthProvider><Suspense fallback={<div className="sr-app sr-loading" role="status">Opening the next chapter…</div>}><Routes>
       <Route path="/" element={<MainMenu/>}/>
       <Route path="/menu" element={<MainMenu/>}/>
       <Route path="/academy" element={<Academy/>}/>
@@ -40,7 +42,7 @@ export default function App() {
       <Route path="/realms" element={<RequireAccount><Realms/></RequireAccount>}/>
       <Route path="/realm/:id" element={<RequireAccount><RealmPage/></RequireAccount>}/>
       <Route path="/ai-settings" element={<RequireAccount><AISettings/></RequireAccount>}/>
-      <Route path="/dm-helper" element={<RequireAccount><DMHelper/></RequireAccount>}/>
+      <Route path="/dm-helper" element={<DMHelper/>}/>
       <Route path="/scenes/:sceneId" element={<ForestPlayerView/>}/>
       <Route path="/companion/*" element={<Companion/>}/>
       <Route

@@ -1,15 +1,25 @@
-import { getSpellSlots, setSpellLevel, patchCharacter } from '../lib/characters.js'
+import { getSheet, getSpellSlots, setSpellLevel, patchCharacter } from '../lib/characters.js'
 import Card from './ui/Card.jsx'
 import Button from './ui/Button.jsx'
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9]
 
-// Spell slot tracker. For each spell level the player sets a total and
-// taps to spend / regain slots. A "Long rest" button refills everything.
+// Spell slot tracker. Taps spend / regain slots; a rest button refills them.
+// For characters built with the rules engine the totals come from the sheet
+// (sheet.spellcasting.slots, which level-up keeps correct) and only the
+// "used" count is stored here. Legacy characters set their totals by hand.
 export default function SpellSlots({ character }) {
   const slots = getSpellSlots(character)
+  const casting = getSheet(character).spellcasting
+  const sheetSlots = casting?.slots && Object.keys(casting.slots).length ? casting.slots : null
+  const pact = Boolean(casting?.pact)
 
-  const levelData = (lvl) => slots[lvl] || { total: 0, used: 0 }
+  const levelData = (lvl) => {
+    const stored = slots[lvl] || { total: 0, used: 0 }
+    if (!sheetSlots) return stored
+    const total = Number(sheetSlots[lvl]?.total) || 0
+    return { total, used: Math.min(Number(stored.used) || 0, total) }
+  }
 
   const changeTotal = (lvl, delta) => {
     const d = levelData(lvl)
@@ -42,9 +52,9 @@ export default function SpellSlots({ character }) {
   return (
     <Card className="p-3">
       <div className="flex items-center justify-between mb-2">
-        <h3 className="font-bold text-parchment">Spell Slots</h3>
+        <h3 className="font-bold text-parchment">{pact ? 'Pact Magic Slots' : 'Spell Slots'}</h3>
         <Button variant="ghost" className="text-xs py-1" onClick={longRest}>
-          🌙 Long rest
+          🌙 {pact ? 'Short or long rest' : 'Long rest'}
         </Button>
       </div>
 
@@ -67,25 +77,31 @@ export default function SpellSlots({ character }) {
                         : 'bg-ink border-muted'
                     }`}
                     title={i < d.total - d.used ? 'Spend slot' : 'Regain slot'}
+                    aria-label={`Level ${lvl} slot ${i + 1}: ${i < d.total - d.used ? 'available, spend' : 'spent, regain'}`}
                   />
                 ))}
                 {d.total === 0 && <span className="text-xs text-muted">no slots</span>}
               </div>
 
-              {/* adjust total */}
+              {/* adjust total (legacy characters only; the sheet sets it otherwise) */}
               <div className="flex items-center gap-1">
-                <button onClick={() => changeTotal(lvl, -1)}
-                  className="w-6 h-6 rounded bg-panel-2 text-parchment">−</button>
+                {!sheetSlots && (
+                  <button onClick={() => changeTotal(lvl, -1)} aria-label={`Fewer level ${lvl} slots`}
+                    className="w-6 h-6 rounded bg-panel-2 text-parchment">−</button>
+                )}
                 <span className="w-8 text-center text-xs text-muted">{d.used}/{d.total}</span>
-                <button onClick={() => changeTotal(lvl, 1)}
-                  className="w-6 h-6 rounded bg-panel-2 text-parchment">+</button>
+                {!sheetSlots && (
+                  <button onClick={() => changeTotal(lvl, 1)} aria-label={`More level ${lvl} slots`}
+                    className="w-6 h-6 rounded bg-panel-2 text-parchment">+</button>
+                )}
               </div>
             </div>
           )
         })}
       </div>
       <p className="text-[11px] text-muted mt-2">
-        Filled pips = available · tap a pip to spend or regain · use ＋ to set how many slots you have.
+        Filled pips = available · tap a pip to spend or regain
+        {sheetSlots ? ' · slot totals follow your class and level.' : ' · use ＋ to set how many slots you have.'}
       </p>
     </Card>
   )

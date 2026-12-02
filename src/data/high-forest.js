@@ -1,4 +1,5 @@
 import { feyClearing } from './fey-clearing-public.js'
+import { restoreCombat } from '../dm/combat.js'
 
 export const campaign = {
   id: 'high-forest',
@@ -50,6 +51,7 @@ export function updateRun(run, changes) {
     sceneId: sceneIds.has(changes.sceneId) ? changes.sceneId : run.sceneId,
     notes: changes.notes ?? run.notes,
     finished: changes.finished ?? run.finished,
+    combat: 'combat' in changes ? changes.combat : run.combat ?? null,
   }
 }
 
@@ -59,6 +61,7 @@ export function restoreRuns(raw) {
     if (!Array.isArray(data)) return []
     return data.filter((run) => run?.campaignId === campaign.id && typeof run.id === 'string' &&
       sceneIds.has(run.sceneId) && Array.isArray(run.party) && typeof run.notes === 'string')
+      .map((run) => (run.combat ? { ...run, combat: restoreCombat(run.combat) } : run))
   } catch {
     return []
   }

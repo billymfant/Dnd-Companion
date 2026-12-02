@@ -1,0 +1,57 @@
+// Session progress for imported campaigns. A run is a snapshot of the party
+// plus where the table is in the adventure; it is saved in this browser and
+// kept separate from the campaign breakdown, so re-importing never loses it.
+import { restoreCombat } from './combat.js'
+
+export const IMPORTED_RUNS_KEY = 'dm-helper:imported-runs:v1'
+
+export function startImportedRun(pkg, party) {
+  if (!party.length) throw new Error('Add a character before starting.')
+  if (!pkg.scenes.length) throw new Error('This campaign has no scenes.')
+  return {
+    id: crypto.randomUUID(),
+    campaignId: pkg.id,
+    campaignTitle: pkg.title,
+    sceneId: pkg.scenes[0].id,
+    visited: [pkg.scenes[0].id],
+    party: party.map((character) => ({ ...character })),
+    notes: '',
+    finished: false,
+    combat: null,
+    found: {},
+  }
+}
+
+export function updateImportedRun(run, changes, pkg) {
+  const known = changes.sceneId && pkg.scenes.some((scene) => scene.id === changes.sceneId)
+  const sceneId = known ? changes.sceneId : run.sceneId
+  return {
+    ...run,
+    sceneId,
+    visited: run.visited.includes(sceneId) ? run.visited : [...run.visited, sceneId],
+    notes: changes.notes ?? run.notes,
+    finished: changes.finished ?? run.finished,
+    combat: 'combat' in changes ? changes.combat : run.combat ?? null,
+    found: changes.found ?? run.found ?? {},
+  }
+}
+
+// Marks a clue or reward of a scene as handed out (or not). `key` is e.g.
+// "clues:0"; the result is the whole `found` map for the run.
+export function toggleFound(found = {}, sceneId, key) {
+  const current = found[sceneId] || []
+  return { ...found, [sceneId]: current.includes(key) ? current.filter((entry) => entry !== key) : [...current, key] }
+}
+
+export function restoreImportedRuns(raw) {
+  try {
+    const data = JSON.parse(raw)
+    if (!Array.isArray(data)) return []
+    return data.filter((run) => typeof run?.id === 'string' && typeof run.campaignId === 'string' &&
+      typeof run.sceneId === 'string' && Array.isArray(run.party) && Array.isArray(run.visited) &&
+      typeof run.notes === 'string')
+      .map((run) => ({ ...run, combat: restoreCombat(run.combat), found: run.found && typeof run.found === 'object' ? run.found : {} }))
+  } catch {
+    return []
+  }
+}

@@ -1,8 +1,8 @@
-// Themed panel container. `as` lets it render a different element if needed.
+// Themed panel container: a flat moss surface with a thin border.
 export default function Card({ className = '', children, ...props }) {
   return (
     <div
-      className={`bg-panel border border-panel-2 rounded-xl shadow-lg ${className}`}
+      className={`bg-panel border border-line rounded-xl ${className}`}
       {...props}
     >
       {children}

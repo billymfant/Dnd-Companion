@@ -29,7 +29,7 @@ const admin={
   from:table=>new Query(table),
   rpc:async(name,args)=>{calls.push({name,args});return {data:name==='claim_spirit'?{done:mode==='duplicate',lease_token:nonce}:null,error:null}},
 }
-const source=readFileSync('supabase/functions/spirit/index.ts','utf8').replace(/^import .*\n/gm,'')
+const source=readFileSync('supabase/functions/spirit/index.ts','utf8').replace(/^import .*\r?\n/gm,'')
 const code=transformSync(source,{loader:'ts',format:'iife'}).code
 const context=vm.createContext({
   Request,Response,AbortSignal,Uint32Array,crypto,console:{error:()=>{}},parseWorld,parseTurn,WORLD_SCHEMA,TURN_SCHEMA,modelData,

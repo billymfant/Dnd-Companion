@@ -2,6 +2,12 @@
 --  D&D Companion — database schema
 --  Run this in your Supabase project:
 --    Dashboard > SQL Editor > New query > paste > Run
+--
+--  WARNING (2026-12-02): do NOT apply this to an internet-facing
+--  project as it stands. The policies below give the anonymous
+--  role full read/write/delete on every table and on the avatars
+--  bucket, and PINs / join codes are stored in plain text. See
+--  docs/OPTIMIZATION-ANALYSIS-2026-12-02.md, section 3.
 -- ============================================================
 
 -- Needed for gen_random_uuid()

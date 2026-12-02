@@ -1,78 +1,62 @@
-# D&D Companion — Project Guide (read this first)
+# Spirit of the Realm — Project Guide (read this first)
 
-A real-time web companion for a D&D group (5–6 players + 1 DM). Players see their own character
-sheet; the DM gets a dashboard with combat control. Everything syncs live via Supabase Realtime.
+A D&D app for one new Dungeon Master running in-person games for friends. It runs on the owner's
+computer and saves in the browser. Three areas:
 
-**Phases 1–9 AND the self-service character lifecycle (S1–S7) are built and verified.** See
-`docs/PROJECT-STATUS.md` for current state + how to resume (esp. on a new machine). Design/plan refs:
-`docs/specs/2026-06-14-character-lifecycle-design.md`,
-`docs/plans/2026-06-14-character-lifecycle-implementation-plan.md`.
-Repo: https://github.com/billymfant/Dnd-Companion (push/pull to sync across machines).
+- **Run a game** (`/dm-helper`) — the core. Import an adventure PDF, get an AI breakdown per scene,
+  run sessions with dice, an initiative tracker, clue checklists and an "ask the helper" box.
+- **Characters** (`/companion`) — library, guided builder, 24 premades, table tracker, print, import/export.
+- **Learn to play** (`/academy`) — player lessons and a Dungeon Master track.
 
-## ⚠️ Environment rules (important)
-- **Project path:** `F:\APPS\DnD Companion`. The harness may report the cwd as the old
-  `F:\APPS\D&D Companion` (an almost-empty leftover). **Always `Set-Location "F:\APPS\DnD Companion"`
-  before running npm/node.** The folder must NOT contain `&` — it breaks npm's Windows script runner.
-- **Shell:** PowerShell (primary) + a Bash tool. The harness resets shell cwd between commands.
-- **Keep all artifacts in-app:** every plan/spec/doc goes in `F:\APPS\DnD Companion\docs\`, never in
-  `C:\Users\...\.claude`. The user works from Windows Explorer and can't see out-of-tree files.
-- **Skills:** 281 skills are installed in `.claude/skills/` (hidden dot-folder; visible index at
-  `docs/INSTALLED-SKILLS.txt`). These are now **tracked in git** (un-ignored in `.gitignore`) so the
-  same set syncs to every machine via clone/pull — only `.claude/settings.local.json` stays local.
-  Use `ui-ux-pro-max`/`ui-designer-dark-cinematic`/`high-end-visual-design` for UI, the superpowers
-  `test-driven-development`/`systematic-debugging`/`verification-before-completion` for quality.
-  `.claude/skills/composio-skills/` holds 833 nested API connectors left inert by choice (not
-  auto-discovered, no context cost) — ask to flatten a specific one if ever needed.
+Current state and history: `docs/OPTIMIZATION-ANALYSIS-2026-12-02.md`, `docs/DM-HELPER-AI.md`.
+Design intent: `PRODUCT.md`, `DESIGN.md`. Repo: https://github.com/billymfant/Dnd-Companion
 
-## Tech stack
-React 18 + Vite 5 · Tailwind v4 (`@tailwindcss/vite`) · React Router 6 · Zustand 4 (persisted) ·
-`@supabase/supabase-js` v2 · Open5e API for rules data. Dark-fantasy theme (Cinzel headings).
+## Rules
+- **Keep all artifacts in-app:** every plan/spec/doc goes in this repo's `docs\`, never in
+  `C:\Users\...\.claude`. The owner works from Windows Explorer and can't see out-of-tree files.
+- **Secrets:** never use or commit a secret key; never ask for a key in chat. Keys go in `.env`
+  (gitignored): `ANTHROPIC_API_KEY` for the DM Helper, optional `VITE_SUPABASE_*` for the cloud parts.
+- **No generated appearance controls** for characters (hair, skin, clothing, palette). Uploaded
+  portrait/banner only.
+- **Deterministic code owns mechanics;** AI interprets and narrates within validated state.
+- Do not apply `supabase/schema.sql` to an internet-facing project as-is (see its header).
 
 ## Run & test
 ```
-Set-Location "F:\APPS\DnD Companion"
 npm install
-npm run dev      # http://localhost:5173  (Network URL = phones on same Wi-Fi)
-npm run build    # type/import sanity check — run after every change
+npm run dev      # http://localhost:5173  (or double-click "Start Spirit of the Realm.cmd")
+npm run build
+npm test         # all node tests; no network, no paid calls
+node scripts/e2e-dm-campaigns.mjs       # browser walk-through, own server, fake AI
+node scripts/test-academy-e2e.mjs       # needs the dev server running
+node scripts/test-companion-e2e.mjs     # needs the dev server running
 ```
-- E2E tests: `scripts/e2e-*.mjs` (Node + Playwright). Playwright is installed `--no-save`
-  (`npm install playwright --no-save && npx playwright install chromium`). Tests open TWO browser
-  contexts (DM + player) to prove live sync, and clean up demo data after.
-- Helpers: `scripts/seed-demo.mjs` (seeds demo data), `scripts/extract-pdf.mjs` (dumps the PHB to
-  `scripts/phb.txt` for rules lookups — `pdf-parse` is `--no-save`).
+Playwright: `npx playwright install chromium` once. Shell is PowerShell; Git Bash also works.
 
-## Supabase
-- Config in `.env` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). Uses the **publishable** key.
-  Never use/commit the secret key. `.env` is gitignored.
-- Schema in `supabase/schema.sql` (already applied). Tables: `sessions, characters, combat,
-  dice_rolls, notes`. RLS is open to `anon` (private friends' game; PIN/code matching, no JWT auth).
-- Realtime is enabled on `characters, combat, dice_rolls`.
-- **Verify table existence with a real `.select()`, not a `head:true` request** (head requests don't
-  surface a missing-table error — that once caused a false "connected" positive).
+## Stack
+React 18 · Vite 5 · Tailwind v4 · React Router 6 · Zustand 4 · `@anthropic-ai/sdk` (server side
+only) · `@supabase/supabase-js` (optional, lazy-loaded).
 
-## Demo logins (seeded)
-- **Player:** name `Thrain`, PIN `1234`  ·  **DM:** blank name, PIN `9999`  ·  Campaign "Demo Campaign".
-- Future join-code login: name + campaign `join_code` (planned `mithral` for the demo).
+## Map
+- `server/dm/` — local API mounted into Vite (`/api/dm/*`, loopback only): PDF store in
+  `campaign-library/` (gitignored), two-pass breakdown, Claude client, schemas and prompts.
+- `src/dm/` — DM Helper UI and logic: campaign library, imported runs, dice, combat tracker, party
+  import from saved characters.
+- `src/pages/` — `DMHelper`, `Companion` (+ `companion-library.js`), `Academy`, legacy pages.
+- `src/realm/` — home (`Landing.jsx`), shared header, guided builder, 2024 starter model
+  (`model.js`, `character.js`), and the optional AI realm screens.
+- `src/lib/rules.js` + `src/data/srd/` — 2014 rules engine (creation, level-up). `src/lib/dnd.js`
+  holds the single armor-class and modifier formulas.
+- `src/index.css` — the one colour/type token source (`@theme`). `src/realm/*.css` sit in
+  `@layer sr`, below Tailwind utilities. Use token utilities (`bg-panel`, `text-gold`,
+  `border-panel-2`, `text-muted`); never hard-code colours.
+- `src/lib/supabase-config.js` — cloud flags without loading the client. Nothing imported
+  statically by `src/App.jsx` may import `src/lib/supabase.js`.
 
-## Architecture map (`src/`)
-- `lib/supabase.js` — client (+ `isSupabaseConfigured`). `lib/auth.js` — PIN/code login.
-- `lib/dnd.js` — pure 5e helpers (modifiers, skills, dice). `lib/open5e.js` — rules API (v1 endpoints).
-- `lib/characters.js`, `lib/combat.js`, `lib/dice.js`, `lib/notes.js` — data ops per feature.
-- `hooks/useRealtimeList.js`, `hooks/useRealtimeRow.js`, `hooks/useCombat.js` — live data.
-- `store/useStore.js` — session/role/character (persisted to localStorage).
-- `pages/` — `Login`, `PlayerView`, `DMView` (tabbed: Party/Combat/Dice/Rules/Notes).
-- `components/` — feature components + `components/ui/` primitives (`Card,Button,Modal,HPBar,NumberStepper`).
+## Storage keys (localStorage)
+- `dnd-companion:local-characters:v1` — `[{ id, sheet, createdAt?, updatedAt? }]`
+- `dm-helper:imported-runs:v1`, `dm-helper:runs:v1:<owner>` — DM sessions
 
-## Realtime gotchas (already fixed — keep the patterns)
-1. **Subscribe race:** don't rely on the realtime echo of your OWN insert (the channel may not be
-   connected yet). Hooks `refetch()` on `status === 'SUBSCRIBED'`; for create-then-use flows also
-   `await refetch()` right after the insert (see `CombatTracker` "Start").
-2. **StrictMode double-create:** mount-effect inserts run twice in dev → duplicate rows. Guard with a
-   `useRef(false)` "didInit" flag (see `SessionNotes.jsx`).
-
-## Data model direction (lifecycle work)
-Keep fast flat columns (`name,level,current_hp,max_hp,class,race,subclass,avatar_url`) for
-combat/realtime/party, and store the full evolving character in a new `sheet jsonb` (abilities,
-proficiencies, features, spells, inventory, currency, conditions, progression log). Mirror flat
-columns from `sheet` on save. A shared `lib/rules.js` + `data/srd/*` derives stats for both creation
-and level-up. Full details in the spec + implementation plan under `docs/`.
+## Optional / legacy
+The AI realms (`/realms`) and the realtime PIN companion (`/dm`, `/player`) need a Supabase project;
+the original one no longer exists. They are hidden when no cloud is configured.

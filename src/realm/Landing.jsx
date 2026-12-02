@@ -1,37 +1,45 @@
 import { Link } from 'react-router-dom'
 import { restoreRuns } from '../data/high-forest.js'
+import { IMPORTED_RUNS_KEY, restoreImportedRuns } from '../dm/runs.js'
+import { isSupabaseConfigured } from '../lib/supabase-config.js'
 import { useAuth } from './AuthProvider.jsx'
-import { RealmHeader } from './components.jsx'
+import { AREAS, GateArt, RealmHeader } from './components.jsx'
 
-const destinations = [
-  ['/academy', 'Spirit of the Realm', 'Learn D&D', 'Start with dice, character sheets, and your first combat turn.'],
-  ['/companion', 'Companion', 'Make a character', 'Build a hero, start from a template, or open a saved sheet.'],
-  ['/dm-helper', 'DM Helper', 'Run a campaign', 'Set up your party, run scenes, and look up rules while you play.'],
-]
-
+// The opening gate: one primary action (run, or resume, a game) and the three
+// areas of the app as plain rows.
 export default function MainMenu() {
   const { user } = useAuth()
   let latest
-  if (user) {
-    try { latest = restoreRuns(localStorage.getItem(`dm-helper:runs:v1:${user.id}`)).find((run) => !run.finished) }
-    catch { /* The campaign library remains available if local storage is unavailable. */ }
-  }
+  try {
+    latest = restoreImportedRuns(localStorage.getItem(IMPORTED_RUNS_KEY)).find((run) => !run.finished) ||
+      restoreRuns(localStorage.getItem(`dm-helper:runs:v1:${user?.id || 'local'}`)).find((run) => !run.finished)
+  } catch { /* The campaign library remains available if local storage is unavailable. */ }
   return <div className="sr-app">
-    <RealmHeader back="/" />
-    <main className="sr-main space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-3xl text-gold">D&D Companion</h1>
-      </header>
-      {latest && <Link className="sr-button" to={`/dm-helper?run=${encodeURIComponent(latest.id)}`}>Resume DM session</Link>}
-      <nav aria-label="App sections" className="grid gap-3 md:grid-cols-3">
-        {destinations.map(([to, title, action, description]) => <Link key={to} to={to}
-          className="grid gap-2 rounded-lg border border-panel-2 bg-panel p-5 hover:border-gold focus-visible:outline-2 focus-visible:outline-gold">
-          <strong className="text-xl text-gold">{title}</strong>
-          <span className="font-semibold">{action} →</span>
-          <span>{description}</span>
-        </Link>)}
-      </nav>
-      <Link to={user ? '/realms' : '/account'} className="sr-text-button">AI realms</Link>
+    <RealmHeader back="/" areas={false} />
+    <main className="sr-menu">
+      <div className="sr-menu-copy">
+        <p className="sr-eyebrow">For the Dungeon Master and the table</p>
+        <h1>Spirit of the Realm</h1>
+        <p className="sr-lede">Run tonight&rsquo;s adventure from one screen, with the scene, the party and the rules within reach.</p>
+        <div className="sr-actions">
+          {latest
+            ? <Link className="sr-button" to={`/dm-helper?run=${encodeURIComponent(latest.id)}`}>Resume DM session</Link>
+            : <Link className="sr-button" to="/dm-helper">Run a game</Link>}
+        </div>
+        <nav aria-label="App sections">
+          <ul className="sr-gate-rows">
+            {AREAS.map(({ to, label, hint }) => <li key={to}>
+              <Link to={to}>
+                <span><strong>{label}</strong><small>{hint}</small></span>
+                <span className="sr-gate-arrow" aria-hidden="true">→</span>
+              </Link>
+            </li>)}
+          </ul>
+        </nav>
+        {isSupabaseConfigured && <Link to={user ? '/realms' : '/account'} className="sr-text-button">AI realms: play online with an AI dungeon master</Link>}
+        <p className="sr-menu-note">Characters and sessions are saved in this browser, on this device.</p>
+      </div>
+      <GateArt />
     </main>
   </div>
 }

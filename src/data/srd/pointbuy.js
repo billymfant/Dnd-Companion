@@ -29,11 +29,11 @@ export function pointBuyRemaining(scores) {
   return POINT_BUY_BUDGET - pointBuyCost(scores)
 }
 
-// Is a score map a legal point-buy spread (within range and budget)?
+// Is a score map a legal point-buy spread (six whole scores, within range and budget)?
 export function isValidPointBuy(scores) {
   const vals = Object.values(scores || {})
   if (vals.length !== 6) return false
-  if (vals.some((v) => v < POINT_BUY_MIN || v > POINT_BUY_MAX)) return false
+  if (vals.some((v) => !Number.isInteger(v) || v < POINT_BUY_MIN || v > POINT_BUY_MAX)) return false
   return pointBuyCost(scores) <= POINT_BUY_BUDGET
 }
 
