@@ -2,14 +2,38 @@ import { useEffect, useId, useRef } from 'react'
 import DMActionReference from '../components/DMActionReference.jsx'
 import { CombatTracker, DiceTray } from './TableTools.jsx'
 import PartyPanel from './PartyPanel.jsx'
+import useCampaignParty from './useCampaignParty.js'
+import { updatePartyState } from './party.js'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  title, sceneTitle, tool, onTool, party, onHeroUpdate, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
+  runId, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
 }) {
   const id = useId()
   const heading = useRef(null)
   const previous = useRef({ tool, sceneTitle })
+  const shared = useCampaignParty({ runId, title, party, onSync: onPartySync })
+
+  function syncVitals(changes) {
+    if (!shared.rows.length) return
+    const next = updatePartyState({ party, combat }, changes).party
+    for (const before of party) {
+      const after = next.find(({ id: heroId }) => heroId === before.id)
+      if (!after) continue
+      const hp = after.hp !== before.hp
+      const max = after.maxHp !== before.maxHp
+      const ac = after.ac !== before.ac
+      const conditions = JSON.stringify(after.conditions ?? []) !== JSON.stringify(before.conditions ?? [])
+      if (hp || max || ac || conditions) {
+        shared.changeHero(before.id, (sheet) => ({
+          ...sheet,
+          hp: { ...sheet.hp, ...(hp && { current: after.hp }), ...(max && { max: after.maxHp }) },
+          ...(ac && { ac: after.ac }),
+          ...(conditions && { conditions: after.conditions }),
+        }))
+      }
+    }
+  }
   useEffect(() => {
     if (previous.current.tool !== tool || previous.current.sceneTitle !== sceneTitle) {
       if (tool === 'scene') heading.current?.focus()
@@ -29,9 +53,15 @@ export default function SessionWorkspace({
     map,
     people,
     siege,
-    party: <PartyPanel party={party} onHeroUpdate={onHeroUpdate} />,
+    party: <PartyPanel party={party} shared={shared} onHeroUpdate={(heroUpdate) => {
+      syncVitals({ heroUpdate })
+      onHeroUpdate(heroUpdate)
+    }} />,
     // One screen for a fight: the board on top, turn order and hit points under it.
-    combat: <div className="grid gap-3">{board}<CombatTracker combat={combat} onCombat={onCombat} party={party} /></div>,
+    combat: <div className="grid gap-3">{board}<CombatTracker combat={combat} onCombat={(next) => {
+      syncVitals({ combat: next })
+      onCombat(next)
+    }} party={party} /></div>,
     dice: <DiceTray />,
     rules: <DMActionReference embedded />,
     notes: <label className="grid gap-2">Session notes
@@ -45,6 +75,7 @@ export default function SessionWorkspace({
       <h2 ref={heading} tabIndex={-1}>{sceneTitle}</h2>
       <p className="text-sm text-muted">{party.map((hero) => `${hero.name} · Lv. ${hero.level}`).join(' / ')}</p>
     </header>
+    {shared.error && <p role="alert">{shared.error}</p>}
     <div className="dm-tool-strip" role="group" aria-label="Session tools">
       {tools.map(([key, label]) => <button key={key} type="button" className="dm-control"
         aria-pressed={tool === key} aria-controls={`${id}-${key}`} onClick={() => onTool(key)}>

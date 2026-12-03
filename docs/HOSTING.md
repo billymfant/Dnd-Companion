@@ -40,3 +40,17 @@ The link lasts 24 hours. **Stop sharing** closes it early. Anyone with the link
 can see the current published view, so pass it only to the group. The shared
 view carries only player-facing content. Deployable scene art and boards can be
 shown. Local scanned maps and campaign notes remain on the DM side.
+
+## Shared campaign characters
+
+Apply `202612030002_campaign_characters.sql` before deploying this feature.
+Sign in on Netlify and open a DM Helper session. Its **Party** tab creates a
+campaign copy of each full character sheet. Use **Create claim link** for each
+player, who signs in and claims the sheet under **My Campaign Characters**.
+The links are single-use and expire after seven days. The DM and the assigned
+player can edit the same copy. The read-only table link is separate.
+
+The DM can award the character’s next level. The player records the approved
+choices on the sheet using their class rules. The form supports levels through
+20, applies HP and proficiency changes, and records the choices. It does not
+validate rules prerequisites or automatically grant class features and spells.

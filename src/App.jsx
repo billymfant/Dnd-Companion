@@ -18,6 +18,7 @@ const DMHelper = lazy(() => import('./pages/DMHelper.jsx'))
 const ForestPlayerView = lazy(() => import('./pages/ForestPlayerView.jsx'))
 const PlayerTable = lazy(() => import('./pages/PlayerTable.jsx'))
 const LivePlayerTable = lazy(() => import('./pages/LivePlayerTable.jsx'))
+const CampaignCharacters = lazy(() => import('./pages/CampaignCharacters.jsx'))
 const CreateCharacter = lazy(() => import('./pages/CreateCharacter.jsx'))
 const Account = lazy(() => import('./realm/Account.jsx'))
 const Realms = lazy(() => import('./realm/Realms.jsx'))
@@ -48,6 +49,7 @@ export default function App() {
       <Route path="/scenes/:sceneId" element={<ForestPlayerView/>}/>
       <Route path="/table/live" element={<LivePlayerTable/>}/>
       <Route path="/table/:runId" element={<PlayerTable/>}/>
+      <Route path="/campaign-characters/:id?" element={<CampaignCharacters/>}/>
       <Route path="/companion/*" element={<Companion/>}/>
       <Route
         path="/campaign-login"

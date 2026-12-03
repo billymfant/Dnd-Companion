@@ -118,6 +118,7 @@ function Library({ characters, notice, actions, onImport, campaignLink }) {
     <div className="cl-actions">
       <Link className="sr-button" to="create">Create a character</Link>
       <Link className="sr-secondary" to="premades">Choose a premade</Link>
+      {isSupabaseConfigured && <Link className="sr-secondary" to="/campaign-characters">My Campaign Characters</Link>}
       <button type="button" className="sr-secondary" onClick={() => fileInput.current?.click()}>Import from a file</button>
       <input ref={fileInput} className="cl-file" type="file" accept="application/json,.json" tabIndex={-1}
         aria-label="Character file to import" onChange={(event) => {
@@ -254,19 +255,23 @@ function SavedCharacter({ characters, notice, actions, joining }) {
     </div>} />
 }
 
-function EditCharacterProfile({ identity, onSave }) {
+export function EditCharacterProfile({ identity, onSave }) {
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   if (!editing) return <button type="button" className="sr-secondary companion-screen-only"
     onClick={() => { setError(''); setEditing(true) }}>Edit character profile</button>
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const fields = Object.fromEntries([...data].map(([key, value]) => [key, value.trim()]))
     if (!fields.name) { setError('Enter a character name.'); return }
-    if (!onSave(fields)) { setError('Could not save your changes. Try again.'); return }
-    setEditing(false)
+    setSaving(true)
+    try {
+      if (!await onSave(fields)) { setError('Could not save your changes. Try again.'); return }
+      setEditing(false)
+    } finally { setSaving(false) }
   }
 
   return <form className="ct-tracker companion-screen-only" aria-label="Edit character profile" onSubmit={submit}>
@@ -281,13 +286,13 @@ function EditCharacterProfile({ identity, onSave }) {
     <label className="sr-field">Backstory<textarea name="backstory" rows={3} maxLength={4000} defaultValue={identity.backstory ?? ''} /></label>
     {error && <p role="alert">{error}</p>}
     <div className="cl-actions">
-      <button type="submit" className="sr-button">Save profile</button>
-      <button type="button" className="sr-secondary" onClick={() => setEditing(false)}>Cancel</button>
+      <button type="submit" className="sr-button" disabled={saving}>Save profile</button>
+      <button type="button" className="sr-secondary" disabled={saving} onClick={() => setEditing(false)}>Cancel</button>
     </div>
   </form>
 }
 
-function CharacterSheet({ sheet, back, backLabel, children, tracker, footer, notice, share, editor }) {
+export function CharacterSheet({ sheet, back, backLabel, children, tracker, footer, notice, share, editor }) {
   const { identity } = sheet
   return <main className="sr-main space-y-4 companion-print-sheet">
     <Link className="sr-text-button companion-screen-only" to={back}>← {backLabel}</Link>

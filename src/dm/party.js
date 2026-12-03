@@ -1,6 +1,8 @@
 // Reads characters saved in the Characters library (this browser) so the DM
 // can add them to a party without retyping. Read-only: the library's own
 // sheets are never changed from the DM Helper.
+import { applyCampaignSheets } from './campaign-characters.js'
+
 export const LIBRARY_KEY = 'dnd-companion:local-characters:v1'
 
 const whole = (value, min, max) => (
@@ -52,6 +54,16 @@ export function updatePartyState(run, changes) {
   const updatesCombat = Object.hasOwn(changes, 'combat')
   let combat = updatesCombat ? changes.combat : run.combat ?? null
   let party = run.party
+  if (changes.campaignSheets?.length) {
+    party = applyCampaignSheets(party, changes.campaignSheets)
+    if (combat) combat = { ...combat, combatants: combat.combatants.map((entry) => {
+      const hero = playerFor(entry, party, combat.combatants)
+      return hero && changes.campaignSheets.some(({ hero_id }) => hero_id === hero.id)
+        ? { ...entry, partyId: hero.id, name: hero.name, hp: hero.hp, maxHp: hero.maxHp, ac: hero.ac, conditions: hero.conditions }
+        : entry
+    }) }
+    return { party, combat }
+  }
   if (heroUpdate) {
     party = party.map((hero) => {
       if (hero.id !== heroUpdate.id) return hero

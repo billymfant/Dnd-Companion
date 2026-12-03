@@ -17,7 +17,9 @@ export default function Account() {
   const [message, setMessage] = useState('')
   const location = useLocation()
   const requestedPath = location.state?.from
-  const from = requestedPath === '/dm-helper' || requestedPath?.startsWith('/realm') ? requestedPath : '/realms'
+  const campaignReturn = typeof requestedPath === 'string' &&
+    /^\/campaign-characters(?:\/(?:claim|[a-f0-9-]{36}))?(?:\?run=[a-f0-9-]{36})?(?:#[a-f0-9-]{36})?$/i.test(requestedPath)
+  const from = requestedPath === '/dm-helper' || requestedPath?.startsWith('/realm') || campaignReturn ? requestedPath : '/realms'
   if (ready && user && !recovery) return <Navigate to={from} replace />
   const actualMode = recovery ? 'recovery' : mode
   const previewLogin = isLocalPreview && actualMode === 'login'
