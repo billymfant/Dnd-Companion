@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 const SHARED_BOARDS = {
   'delian-tomb': { scythe: 'offering', rescued: 'prayer' },
   'talisman-of-the-dark-sorrow': { tent: 'hills' },
+  'the-hangover': { frontier: 'bandits' },
 }
 
 let manifest
