@@ -5,8 +5,8 @@ The site is hosted on Netlify and rebuilt from GitHub. Nothing is edited on Netl
 ## First-time setup (once)
 1. Go to https://app.netlify.com and sign up with **Log in with GitHub**.
 2. **Add new site → Import an existing project → GitHub**, and choose `Dnd-Companion`.
-3. **Branch to deploy:** `best-version-pass`. Leave the other fields as they are
-   (`netlify.toml` in the project already sets the build command and folder).
+3. Leave every field as it is: the branch is `main`, and `netlify.toml` in the project already
+   sets the build command and folder.
 4. Press **Deploy**. After about two minutes Netlify shows the site's address.
 5. Optional: **Site configuration → Change site name** for a nicer address.
 
