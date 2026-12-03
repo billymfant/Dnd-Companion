@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { ABILITIES, SKILLS, abilityModifier, formatModifier, proficiencyBonus } from '../lib/dnd.js'
 import { CLASSES_BY_KEY } from '../data/srd/classes.js'
 import { CONDITIONS } from '../data/srd/conditions.js'
+import { characterArt } from '../data/character-art.js'
 import {
   MAX_NOTES, applyDamage, applyHealing, longRest, setHitPoints, setNotes, setSlotsUsed, toggleCondition,
 } from '../pages/companion-library.js'
@@ -27,6 +28,8 @@ const capitalize = (word) => word ? word[0].toUpperCase() + word.slice(1) : word
 // character details, and spellcasting (only for spellcasters).
 export default function CompanionSheetPages({ sheet }) {
   const { identity, hp, spellcasting: magic } = sheet
+  const art = characterArt(sheet.premadeId)
+  const banner = identity.bannerUrl ?? art?.banner
   const klass = CLASSES_BY_KEY[identity.classKey]
   const scores = sheet.abilities.scores
   const proficiency = proficiencyBonus(sheet.level)
@@ -44,8 +47,9 @@ export default function CompanionSheetPages({ sheet }) {
   const conditions = sheet.conditions ?? []
   const fullAbility = (key) => ABILITIES.find((ability) => ability.key === key)?.label ?? key
 
-  return <div className="cs-document">
+  return <div className="cs-document" data-character-skin={art?.skin}>
     <article className="cs-page" aria-labelledby="cs-core">
+      {banner && <img className="cs-banner" src={banner} alt="" />}
       <header className="cs-page-header">
         <div><h2 id="cs-core">{identity.name}</h2><p>Character sheet</p></div>
         <Values entries={[

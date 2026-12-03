@@ -46,6 +46,99 @@
 .cs-text { white-space: pre-wrap; }
 .cs-portrait { display: block; width: min(100%, 200px); max-height: 200px; object-fit: cover; margin-bottom: .65rem; }
 .cs-spells li { padding-block: .2rem; border-bottom: 1px dotted var(--rule); }
+.cs-banner { display: block; width: 100%; aspect-ratio: 5 / 1; object-fit: cover; margin-bottom: 1rem; }
+
+.character-dossier {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1fr);
+  max-width: 62rem;
+  margin-inline: auto;
+  border: 1px solid var(--color-panel-2);
+  background: var(--color-panel);
+}
+.character-dossier-art { display: block; min-width: 0; align-self: center; }
+.character-dossier-art img { display: block; width: 100%; height: auto; }
+.character-dossier-profile { align-self: center; display: grid; gap: .9rem; min-width: 0; padding: clamp(1.25rem, 3.5vw, 3rem); }
+.character-dossier-profile h1 { font: 500 clamp(2.2rem, 4vw, 4rem)/1.08 var(--font-display); color: var(--color-gold); overflow-wrap: anywhere; }
+.character-dossier-class { color: var(--color-muted); }
+.character-dossier-stats { display: flex; flex-wrap: wrap; gap: 1.15rem; border-block: 1px solid var(--color-panel-2); padding-block: .85rem; }
+.character-dossier-stats dt { font-size: .8rem; color: var(--color-muted); }
+.character-dossier-stats dd { color: var(--color-gold); font-size: 1.2rem; font-weight: 650; }
+.character-dossier-turn h2 { font-size: .9rem; font-weight: 650; margin-bottom: .2rem; }
+.character-dossier-profile .sr-text-button { justify-self: start; }
+
+[data-character-skin="ironvale"] {
+  --paper: #f5eee4; --ink: #322923; --rule: #a38a79; --field: #ece0d1;
+  --skin-accent: #824936; --card-panel: #2a1e1b; --card-accent: #edbe9b; --card-muted: #e0cbbb;
+}
+[data-character-skin="copperlock"] {
+  --paper: #f0eee3; --ink: #293024; --rule: #89937c; --field: #e3e7d8;
+  --skin-accent: #4b6141; --card-panel: #20271c; --card-accent: #dfc395; --card-muted: #d3d9c6;
+}
+[data-character-skin="quill"] {
+  --paper: #eef0f6; --ink: #282945; --rule: #8991ae; --field: #e0e5f1;
+  --skin-accent: #505b91; --card-panel: #202437; --card-accent: #c9d5ff; --card-muted: #d3d9eb;
+}
+[data-character-skin="river"] {
+  --paper: #eaf1ed; --ink: #243932; --rule: #849b8e; --field: #dce8e1;
+  --skin-accent: #35685d; --card-panel: #1b2c2a; --card-accent: #b7ddd1; --card-muted: #d1e2dd;
+}
+[data-character-skin="velvet"] {
+  --paper: #f3ebee; --ink: #392832; --rule: #ad899b; --field: #eadde4;
+  --skin-accent: #76455f; --card-panel: #30212d; --card-accent: #efc0c8; --card-muted: #e7d4dd;
+}
+[data-character-skin="dawn"] {
+  --paper: #f8f2e3; --ink: #3e3426; --rule: #ad9b74; --field: #efe6d2;
+  --skin-accent: #765a2c; --card-panel: #2e2a24; --card-accent: #f5d894; --card-muted: #e4dcc8;
+}
+[data-character-skin="flint"] {
+  --paper: #ebeff1; --ink: #27353c; --rule: #8b9da7; --field: #dee6eb;
+  --skin-accent: #416077; --card-panel: #1f2830; --card-accent: #c2d6e5; --card-muted: #d1dce4;
+}
+[data-character-skin="grove"] {
+  --paper: #eef0e5; --ink: #303724; --rule: #949c7d; --field: #e4e9d8;
+  --skin-accent: #4c6437; --card-panel: #252e22; --card-accent: #d4dfaa; --card-muted: #d7ddc9;
+}
+[data-character-skin="nightglass"] {
+  --paper: #eeebf1; --ink: #322e3d; --rule: #93889b; --field: #e5dfeb;
+  --skin-accent: #60506f; --card-panel: #25202d; --card-accent: #d6c3e8; --card-muted: #ddd4e2;
+}
+[data-character-skin="clay"] {
+  --paper: #f3ece7; --ink: #382d29; --rule: #a9968a; --field: #e9ded6;
+  --skin-accent: #805c4d; --card-panel: #2d2726; --card-accent: #e8baaa; --card-muted: #ded0cb;
+}
+[data-character-skin="reeds"] {
+  --paper: #f1efe3; --ink: #303426; --rule: #9c9b7d; --field: #e5e6d5;
+  --skin-accent: #606637; --card-panel: #272b20; --card-accent: #d8d498; --card-muted: #dedeca;
+}
+[data-character-skin="ember"] {
+  --paper: #f7ede2; --ink: #452b23; --rule: #b3907b; --field: #f0dfd0;
+  --skin-accent: #934a34; --card-panel: #35221f; --card-accent: #ffc097; --card-muted: #ead2c4;
+}
+[data-character-skin="storm"] {
+  --paper: #edf2f4; --ink: #273941; --rule: #849da8; --field: #dee9ed;
+  --skin-accent: #376a7d; --card-panel: #202b34; --card-accent: #b2dfef; --card-muted: #cddce3;
+}
+[data-character-skin="ash"] {
+  --paper: #f0eced; --ink: #353036; --rule: #9b8e98; --field: #e6e0e4;
+  --skin-accent: #654f61; --card-panel: #282429; --card-accent: #dbbace; --card-muted: #e0d3db;
+}
+[data-character-skin="starlight"] {
+  --paper: #edecf4; --ink: #2b2c45; --rule: #9396ae; --field: #e1e2ef;
+  --skin-accent: #4d5486; --card-panel: #1b2339; --card-accent: #f2d89e; --card-muted: #cfd7eb;
+}
+.character-dossier[data-character-skin] { background: var(--card-panel); color: var(--card-muted); }
+.character-dossier[data-character-skin] :is(h1, .sr-eyebrow, dd, a) { color: var(--card-accent); }
+.character-dossier[data-character-skin] :is(.character-dossier-class, dt) { color: var(--card-muted); }
+.cs-document[data-character-skin] .cs-page { border-top-color: var(--skin-accent); }
+.cs-document[data-character-skin] :is(.cs-page-header h2, .cs-panel h3) { color: var(--skin-accent); }
+.cs-document[data-character-skin] .cs-panel h3 { border-bottom-color: var(--skin-accent); }
+
+@media screen and (max-width: 600px) {
+  .character-dossier { grid-template-columns: 1fr; }
+  .character-dossier-art { width: min(100%, 22rem); margin-inline: auto; }
+  .cs-banner { aspect-ratio: 3 / 1; }
+}
 @media screen and (max-width: 780px) {
   .cs-core { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -72,6 +165,17 @@
     padding: 0;
   }
   .cs-document { display: block; font-size: 9pt; }
+  .character-dossier { display: block; break-after: page; border: 0; background: transparent; }
+  .character-dossier-art { width: auto; }
+  .character-dossier-art img { width: auto; height: 5.75in; max-width: 100%; margin-inline: auto; }
+  .character-dossier-profile { display: block; padding: .2in 0 0; color: #202020; }
+  .character-dossier-profile > * { margin-bottom: .08in; }
+  .character-dossier[data-character-skin] { background: transparent; }
+  .character-dossier[data-character-skin] :is(h1, .sr-eyebrow, dd, dt, .character-dossier-class) { color: #303030; }
+  .character-dossier-profile h1 { font-size: 24pt; color: #202020; }
+  .character-dossier-class, .character-dossier-stats dt, .character-dossier-stats dd, .character-dossier-profile .sr-eyebrow { color: #303030; }
+  .character-dossier-stats { border-color: #aaa; padding-block: .05in; }
+  .cs-banner { height: .7in; aspect-ratio: auto; margin-bottom: .08in; }
   .cs-page { padding: .2in; border-top-width: 2px; background: transparent; }
   .cs-page + .cs-page { break-before: page; }
   .cs-page-header, .cs-panel { break-inside: avoid; }

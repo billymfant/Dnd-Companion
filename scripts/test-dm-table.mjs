@@ -7,6 +7,33 @@ import {
   removeCombatant, addCombatant, updateCombatant, missingInitiative, restoreCombat, rollInitiative, baselineParty, scaleRoster,
 } from '../src/dm/combat.js'
 import { savedCharacters, partyMemberFromSheet } from '../src/dm/party.js'
+import { updatePartyState } from '../src/dm/party.js'
+
+test('party cards and combat share vitals across encounters, even with duplicate names', () => {
+  const party = [
+    { id: 'a', name: 'Alex', hp: 12, maxHp: 12, ac: 15 },
+    { id: 'b', name: 'Alex', hp: 8, maxHp: 8, ac: 12 },
+  ]
+  const run = { party, combat: startCombat({ party }) }
+  const wounded = changeHp(run.combat, run.combat.combatants[1].id, -5)
+  const after = updatePartyState(run, { combat: wounded })
+  assert.deepEqual(after.party.map(({ hp }) => hp), [12, 3])
+  const edited = updatePartyState(after, { heroUpdate: { id: 'b', ac: 14, maxHp: 6 } })
+  assert.equal(edited.combat.combatants[1].ac, 14)
+  assert.equal(edited.combat.combatants[1].maxHp, 6)
+  const ended = updatePartyState(edited, { combat: null })
+  const next = startCombat({ party: ended.party })
+  assert.deepEqual(next.combatants.map(({ hp, ac }) => [hp, ac]), [[12, 15], [3, 14]])
+})
+
+test('party updates recover an unambiguous player from a legacy fight', () => {
+  const party = [{ id: 'a', name: 'Alex' }]
+  const combat = startCombat({ party: [{ name: 'Alex' }] })
+  const state = updatePartyState({ party, combat }, { heroUpdate: { id: 'a', hp: 10, maxHp: 10, ac: 13 } })
+  assert.equal(state.combat.combatants[0].partyId, 'a')
+  assert.equal(state.combat.combatants[0].hp, 10)
+  assert.equal(state.party[0].ac, 13)
+})
 import { restoreImportedRuns, startImportedRun, toggleFound, updateImportedRun } from '../src/dm/runs.js'
 import { wintersCrest } from '../src/data/winters-crest.js'
 import { makeWinterPremade, winterPremades } from '../src/data/winter-party.js'

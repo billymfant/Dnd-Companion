@@ -12,6 +12,8 @@ import tailwindcss from '@tailwindcss/vite'
 import { chromium } from 'playwright'
 import { createDmApi } from '../server/dm/plugin.mjs'
 import { OUTLINE_SCHEMA } from '../server/dm/schema.mjs'
+import { makePremade, premades } from '../src/data/companion-premades.js'
+import { LIBRARY_KEY } from '../src/pages/companion-library.js'
 
 const outline = {
   title: 'The Sunken Bell', credit: 'Test Author', ruleset: 'D&D 5e', level_min: 2, level_max: 3,
@@ -57,7 +59,13 @@ const errors = []
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   page.on('pageerror', (error) => errors.push(error.message))
+  const sheet = makePremade(premades.find(({ id }) => id === 'fighter-1'))
+  await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), {
+    key: LIBRARY_KEY,
+    value: JSON.stringify([{ id: 'mira', sheet: { ...sheet, level: 3, identity: { ...sheet.identity, name: 'Mira' } } }]),
+  })
   await page.goto('http://127.0.0.1:5199/dm-helper')
+  await page.getByRole('button', { name: 'Import a campaign' }).click()
   await page.getByRole('heading', { name: 'Your campaigns' }).waitFor()
 
   await page.getByLabel('Campaign name').fill('Bell')
@@ -65,13 +73,15 @@ try {
   await page.getByRole('button', { name: 'Break down this adventure' }).click()
   await page.getByText('Ready · 2 scenes').waitFor({ timeout: 15000 })
 
-  await page.getByLabel('Character name').fill('Mira')
-  await page.getByLabel('Level').fill('3')
-  await page.getByRole('button', { name: 'Add character' }).click()
+  await page.getByRole('button', { name: 'Start a game' }).click()
+  await page.getByRole('button', { name: /Mira · Level 3 Fighter/ }).click()
   await page.getByLabel('Campaign', { exact: true }).selectOption({ label: 'The Sunken Bell · Levels 2–3' })
   await page.getByRole('button', { name: 'Start session' }).click()
 
-  await page.getByRole('heading', { name: 'Before you play' }).waitFor()
+  await page.getByRole('heading', { name: 'Before you play', level: 2 }).waitFor()
+  await page.getByRole('button', { name: 'Party', exact: true }).click()
+  await page.getByRole('region', { name: 'Session party' }).getByRole('heading', { name: 'Mira' }).waitFor()
+  await page.getByRole('button', { name: 'Scene', exact: true }).click()
   await page.getByText('Read the shrine twice').waitFor()
   await page.getByRole('button', { name: 'Start at The Dock' }).click()
   await page.getByRole('heading', { name: 'The Dock', level: 3 }).waitFor()

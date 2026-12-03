@@ -40,7 +40,11 @@ export function combatant({ name, kind = 'monster', initiative = null, initMod =
 // Real dice come first: nobody has an initiative until it is typed in from the table, or the DM
 // asks the app to roll (rollInitiative). `rollCreatures` rolls for the creatures straight away.
 export function startCombat({ party = [], creatures = '', roster = [], random = Math.random, rollCreatures = false, name = '' } = {}) {
-  const heroes = party.map((hero) => combatant({ name: hero.name, kind: 'player', hp: hero.hp, maxHp: hero.maxHp, ac: hero.ac }))
+  const heroes = party.map((hero) => ({
+    ...combatant({ name: hero.name, kind: 'player', hp: hero.hp, maxHp: hero.maxHp, ac: hero.ac }),
+    ...(hero.id && { partyId: hero.id }),
+    conditions: Array.isArray(hero.conditions) ? [...hero.conditions] : [],
+  }))
   const groups = roster.length ? roster : parseCreatures(creatures)
   const monsters = groups.flatMap(({ count, name, hp, ac, initiativeModifier, tactics, traits, loot, page }) => {
     const size = Number.isInteger(count) ? Math.min(Math.max(count, 0), 20) : 1

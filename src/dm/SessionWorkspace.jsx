@@ -1,10 +1,11 @@
 import { useEffect, useId, useRef } from 'react'
 import DMActionReference from '../components/DMActionReference.jsx'
 import { CombatTracker, DiceTray } from './TableTools.jsx'
+import PartyPanel from './PartyPanel.jsx'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  title, sceneTitle, tool, onTool, party, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
+  title, sceneTitle, tool, onTool, party, onHeroUpdate, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
 }) {
   const id = useId()
   const heading = useRef(null)
@@ -20,6 +21,7 @@ export default function SessionWorkspace({
     ['scene', 'Scene'], ['locations', 'Locations'], ...(map ? [['map', 'Map']] : []),
     ...(siege ? [['siege', 'Siege']] : []),
     ...(people ? [['people', 'People']] : []),
+    ['party', 'Party'],
     ['combat', `${board ? 'Board & combat' : 'Combat'}${combat ? ` · R${combat.round}` : ''}`], ['dice', 'Dice'], ['rules', 'Rules'], ['notes', 'Notes'],
   ]
   const otherPanels = {
@@ -27,6 +29,7 @@ export default function SessionWorkspace({
     map,
     people,
     siege,
+    party: <PartyPanel party={party} onHeroUpdate={onHeroUpdate} />,
     // One screen for a fight: the board on top, turn order and hit points under it.
     combat: <div className="grid gap-3">{board}<CombatTracker combat={combat} onCombat={onCombat} party={party} /></div>,
     dice: <DiceTray />,

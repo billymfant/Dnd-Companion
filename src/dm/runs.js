@@ -2,6 +2,7 @@
 // plus where the table is in the adventure; it is saved in this browser and
 // kept separate from the campaign breakdown, so re-importing never loses it.
 import { restoreCombat } from './combat.js'
+import { updatePartyState } from './party.js'
 
 export const IMPORTED_RUNS_KEY = 'dm-helper:imported-runs:v1'
 
@@ -33,7 +34,7 @@ export function updateImportedRun(run, changes, pkg) {
     visited: run.visited.includes(sceneId) ? run.visited : [...run.visited, sceneId],
     notes: changes.notes ?? run.notes,
     finished: changes.finished ?? run.finished,
-    combat: 'combat' in changes ? changes.combat : run.combat ?? null,
+    ...updatePartyState(run, changes),
     found: changes.found ?? run.found ?? {},
     decisions: changes.decisions ?? run.decisions ?? {},
     siege: changes.siege ?? run.siege ?? { minutes: 0, ultimatum: null, hostage: null },
@@ -72,7 +73,8 @@ export function restoreImportedRuns(raw) {
     return data.filter((run) => typeof run?.id === 'string' && typeof run.campaignId === 'string' &&
       typeof run.sceneId === 'string' && Array.isArray(run.party) && Array.isArray(run.visited) &&
       typeof run.notes === 'string')
-      .map((run) => ({ ...run, combat: restoreCombat(run.combat), found: run.found && typeof run.found === 'object' ? run.found : {} }))
+      .map((run) => ({ ...run, ...updatePartyState(run, { combat: restoreCombat(run.combat) }),
+        found: run.found && typeof run.found === 'object' ? run.found : {} }))
   } catch {
     return []
   }

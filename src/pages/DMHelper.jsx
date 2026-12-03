@@ -1,26 +1,30 @@
-import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { lazy, Suspense, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import DMActionReference from '../components/DMActionReference.jsx'
+import DeleteControl from '../components/DeleteControl.jsx'
 import CampaignLibrary from '../dm/CampaignLibrary.jsx'
 import ImportedRun from '../dm/ImportedRun.jsx'
 import { getCampaign } from '../dm/api.js'
 import SessionWorkspace from '../dm/SessionWorkspace.jsx'
+import PartyPremades from '../dm/PartyPremades.jsx'
+import LiveTableShare from '../dm/LiveTableShare.jsx'
 import { LIBRARY_KEY, partyMemberFromSheet, savedCharacters } from '../dm/party.js'
 import { downloadSessionBackup, makeSessionBackup, MAX_SESSION_BACKUP_BYTES, readSessionBackup } from '../dm/session-backup.js'
 import { IMPORTED_RUNS_KEY, restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../dm/runs.js'
 import ForestSceneWorkspace, { ForestSceneMap } from '../components/ForestSceneWorkspace.jsx'
-import { CLASSES } from '../data/srd/classes.js'
+import { forestSceneArtUrl } from '../components/ForestSceneArt.jsx'
 import { campaign, restoreRuns, startRun, updateRun } from '../data/high-forest.js'
-import { wintersCrest } from '../data/winters-crest.js'
 import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
 import { artSummary, useCampaignArt } from '../dm/campaign-art.js'
-import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
+import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { RealmHeader } from '../realm/components.jsx'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
 const field = 'rounded border border-panel-2 bg-ink px-3 py-2 text-parchment'
 const panel = 'space-y-3 rounded-lg border border-panel-2 bg-panel p-4'
+const GuidedBuilder = lazy(() => import('../realm/GuidedBuilder.jsx'))
+const partyBuilder = { id: 'dm-party-character', name: 'DM Helper', ruleset: '5e-2024' }
 
 export default function DMHelper() {
   // The DM Helper works without an account: sessions live in this browser.
@@ -30,6 +34,7 @@ export default function DMHelper() {
 }
 
 function CampaignRunner({ storageKey }) {
+  const savedHeading = useRef(null)
   const [runs, setRuns] = useState(() => {
     try { return restoreRuns(localStorage.getItem(storageKey)) } catch { return [] }
   })
@@ -37,9 +42,8 @@ function CampaignRunner({ storageKey }) {
   const activeId = params.get('run')
   const setActiveId = (id) => setParams(id ? { run: id } : {}, { replace: true })
   const [party, setParty] = useState([])
-  const [name, setName] = useState('')
-  const [className, setClassName] = useState(CLASSES[0].name)
-  const [level, setLevel] = useState(String(campaign.level))
+  const [showPremades, setShowPremades] = useState(false)
+  const [building, setBuilding] = useState(false)
   const [campaignId, setCampaignId] = useState('')
   const art = useCampaignArt()
   const levelLabel = (entry) => entry.level_min === entry.level_max ? `Level ${entry.level_min}` : `Levels ${entry.level_min}–${entry.level_max}`
@@ -51,7 +55,7 @@ function CampaignRunner({ storageKey }) {
   const [starting, setStarting] = useState(false)
   const [transferError, setTransferError] = useState('')
   const [exporting, setExporting] = useState(false)
-  const [library] = useState(() => {
+  const [library, setLibrary] = useState(() => {
     try { return savedCharacters(localStorage.getItem(LIBRARY_KEY)) } catch { return [] }
   })
   const [imported, setImported] = useState([])
@@ -104,12 +108,42 @@ function CampaignRunner({ storageKey }) {
     else save(setArchived(runs, entry.id, archived))
   }
 
-  function addCharacter(event) {
-    event.preventDefault()
-    if (!name.trim() || !Number.isInteger(Number(level)) || Number(level) < 1 || Number(level) > 20) return
-    setParty([...party, { id: crypto.randomUUID(), name: name.trim(), className, level: Number(level) }])
-    setName('')
+  function deleteSession(entry) {
+    const key = entry.imported ? IMPORTED_RUNS_KEY : storageKey
+    try {
+      const current = localStorage.getItem(key)
+      const stored = current === null ? (entry.imported ? importedRuns : runs) : JSON.parse(current)
+      const next = stored.filter(({ id }) => id !== entry.id)
+      const serialized = JSON.stringify(next)
+      localStorage.setItem(key, serialized)
+      if (entry.imported) setImportedRuns(restoreImportedRuns(serialized))
+      else setRuns(restoreRuns(serialized))
+      setSaveError(false)
+      setTransferError('')
+      savedHeading.current?.focus()
+    } catch {
+      setTransferError('Could not delete the session from browser storage. Try again.')
+    }
+  }
+
+  function deleteControl(entry) {
+    return <DeleteControl name={entry.label} buttonClass="dm-control" className="flex flex-wrap items-center gap-2"
+      description="The party’s session progress, notes, and fights will be permanently deleted."
+      onDelete={() => deleteSession(entry)} />
+  }
+
+  function addMember(member) {
+    setParty((current) => [...current, member])
     setAllowMismatch(false)
+  }
+
+  function finishCharacter(sheet) {
+    const { entry, entries } = addEntry(readLibrary(), sheet)
+    writeLibrary(entries)
+    const member = partyMemberFromSheet(entry)
+    setLibrary((current) => [member, ...current])
+    addMember(member)
+    setBuilding(false)
   }
 
   async function begin() {
@@ -195,7 +229,7 @@ function CampaignRunner({ storageKey }) {
         onChange={(changes, pkg) => saveImported(importedRuns.map((entry) => entry.id === importedRun.id ? updateImportedRun(entry, changes, pkg) : entry))} />
       : !run ? <>
         {setup === 'resume' && <section className={panel} aria-labelledby="dm-saved">
-          <h2 id="dm-saved" className="text-xl text-gold">Saved sessions</h2>
+          <h2 id="dm-saved" className="text-xl text-gold" ref={savedHeading} tabIndex={-1}>Saved sessions</h2>
           <label className="grid gap-1">
             Restore a session backup
             <input type="file" accept=".json,application/json" onChange={restoreSession} />
@@ -207,6 +241,7 @@ function CampaignRunner({ storageKey }) {
               <button className={button} onClick={() => setActiveId(entry.id)}>{entry.verb} · {entry.label}</button>
               <button type="button" className="dm-control" aria-label={`Archive ${entry.label}`}
                 onClick={() => archiveSession(entry, true)}>Archive</button>
+              {deleteControl(entry)}
             </li>)}
           </ul>
           {archivedSessions.length > 0 && <details>
@@ -219,31 +254,36 @@ function CampaignRunner({ storageKey }) {
                   onClick={() => archiveSession(entry, false)}>Restore</button>
                 <button type="button" className="dm-control" aria-label={`Open ${entry.label}`}
                   onClick={() => setActiveId(entry.id)}>Open</button>
+                {deleteControl(entry)}
               </li>)}
             </ul>
           </details>}
         </section>}
-        {setup === 'start' && <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        {setup === 'start' && building && <section aria-label="Build a party character">
+          <button type="button" className="dm-control" onClick={() => setBuilding(false)}>Back to party setup</button>
+          <Suspense fallback={<p role="status">Opening the character builder…</p>}>
+            <GuidedBuilder local realm={partyBuilder} userId={storageKey} onComplete={finishCharacter} />
+          </Suspense>
+        </section>}
+        {setup === 'start' && !building && <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section className={panel} aria-labelledby="dm-party">
           <h2 id="dm-party" className="text-xl text-gold">1. Make a party</h2>
-          <p>Enter the characters your players have chosen. Keep their full sheets handy at the table.</p>
-          <form onSubmit={addCharacter} className="flex flex-wrap items-end gap-3">
-            <label className="grid gap-1">Character name<input className={field} required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} /></label>
-            <label className="grid gap-1">Class<select aria-label="Class" className={field} value={className} onChange={(event) => setClassName(event.target.value)}>
-              {CLASSES.map(({ name: label }) => <option key={label}>{label}</option>)}
-            </select></label>
-            <label className="grid gap-1">Level<input className={`${field} w-20`} type="number" min="1" max="20" required value={level} onChange={(event) => setLevel(event.target.value)} /></label>
-            <button className={button}>Add character</button>
-          </form>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Ways to add a character">
+            <button type="button" className="dm-control" aria-expanded={showPremades}
+              onClick={() => setShowPremades((shown) => !shown)}>Choose a premade</button>
+            <button type="button" className="dm-control" onClick={() => setBuilding(true)}>Build a custom character</button>
+          </div>
+          {showPremades && <PartyPremades party={party}
+            onAdd={(entry) => addMember(partyMemberFromSheet(entry))} />}
           {library.length > 0 && <div className="grid gap-2">
             <h3 className="text-lg text-gold">From your saved characters</h3>
             <div className="flex flex-wrap gap-2">{library.map((hero) => {
               const added = party.some((member) => member.sourceId && member.sourceId === hero.sourceId)
               return <button key={hero.id} type="button" className={button} disabled={added}
-                onClick={() => { setParty([...party, { ...hero, id: crypto.randomUUID() }]); setAllowMismatch(false) }}>
+                onClick={() => addMember({ ...hero, id: crypto.randomUUID() })}>
                 {added ? '✓ ' : '+ '}{hero.name} · Level {hero.level} {hero.className}</button>
             })}</div>
-            <p className="text-sm text-muted">Their hit points and armor class come along for the combat tracker. Their saved sheets are not changed.</p>
+            <p className="text-sm text-muted">Saved characters bring a copy of their full sheet into this session.</p>
           </div>}
           <ul className="grid gap-2">
             {party.map((hero) => <li key={hero.id} className="flex flex-wrap items-center gap-3">
@@ -278,26 +318,6 @@ function CampaignRunner({ storageKey }) {
               ? <><span className="text-gold">★ Fully built.</span> {pictures} scene pictures, {boards} battle boards and {portraits} character portraits are ready.</>
               : 'Playable: all scenes, fights and characters are written. No pictures, boards or portraits have been made for it yet.'}</p>
           })()}
-          {localPackage?.id === wintersCrest.id && <section className="grid gap-2" aria-label="Winter’s Crest premades">
-            <h3 className="text-lg text-gold">Level-5 premades</h3>
-            <p className="text-sm text-muted">Add any of these characters to the party, or open a sheet to share with a player.</p>
-            <ul className="grid gap-2">{winterPremades.map((preset) => {
-              const added = party.some(({ sourceId }) => sourceId === preset.id)
-              return <li key={preset.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-panel-2 pb-2">
-                <div><strong>{preset.name}</strong><p className="text-sm text-muted">{preset.subclass} · {preset.role}</p></div>
-                <div className="flex flex-wrap gap-2">
-                  <Link className="dm-control" to={`/companion/premades/${preset.id}`} target="_blank" rel="noopener noreferrer"
-                    aria-label={`Open ${preset.name}’s sheet`}>Sheet ↗</Link>
-                  <button type="button" className={button} disabled={added} aria-label={`Add ${preset.name} to the party`}
-                    onClick={() => {
-                      const member = partyMemberFromSheet({ id: preset.id, sheet: makeWinterPremade(preset) })
-                      setParty((current) => [...current, member])
-                      setAllowMismatch(false)
-                    }}>{added ? 'Added' : 'Add'}</button>
-                </div>
-              </li>
-            })}</ul>
-          </section>}
           {campaignId && mismatch && <label className="flex items-center gap-2">
             <input type="checkbox" checked={allowMismatch} onChange={(event) => setAllowMismatch(event.target.checked)} />
             Continue with this party. The adventure recommends {levelText}.
@@ -320,8 +340,12 @@ function ForestRun({ run, scene, onChange }) {
     setTool('scene')
   }
 
-  return <SessionWorkspace title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
-    party={run.party} combat={run.combat} onCombat={(combat) => onChange({ combat })}
+  return <div className="grid gap-3">
+    <LiveTableShare runId={run.id} scene={{ campaignTitle: campaign.title, title: scene.title,
+      readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} />
+    <SessionWorkspace title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
+    party={run.party} onHeroUpdate={(heroUpdate) => onChange({ heroUpdate })}
+    combat={run.combat} onCombat={(combat) => onChange({ combat })}
     notes={run.notes} onNotes={(notes) => onChange({ notes })}
     map={<ForestSceneMap key={scene.id} scene={scene} />}
     locations={<nav className={panel} aria-label="Campaign locations">
@@ -344,4 +368,5 @@ function ForestRun({ run, scene, onChange }) {
             </div>
           </article>
     </SessionWorkspace>
+  </div>
 }

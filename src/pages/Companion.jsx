@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { CLASSES } from '../data/srd/classes.js'
 import { useStore } from '../store/useStore.js'
@@ -10,6 +10,9 @@ import GuidedBuilder from '../realm/GuidedBuilder.jsx'
 import { RealmHeader } from '../realm/components.jsx'
 import Login from './Login.jsx'
 import CompanionSheetPages, { SheetTracker } from '../components/CompanionSheetPages.jsx'
+import DeleteControl from '../components/DeleteControl.jsx'
+import CharacterDossier, { SharePremade } from '../components/CharacterDossier.jsx'
+import { characterArt } from '../data/character-art.js'
 import {
   addEntry, duplicateEntry, parseImport, readLibrary, removeEntry, updateEntry, writeLibrary,
 } from './companion-library.js'
@@ -101,28 +104,6 @@ export default function Companion() {
 function Notice({ notice }) {
   // One live region for the whole page: errors interrupt, confirmations wait.
   return <p className="min-h-6 text-gold" role={notice.error ? 'alert' : 'status'}>{notice.text}</p>
-}
-
-// Asks before deleting, inline, without a browser dialog. Focus moves to the
-// question and returns to the Delete button if the user keeps the character.
-function DeleteControl({ name, onDelete }) {
-  const [asking, setAsking] = useState(false)
-  const keep = useRef(null)
-  const trigger = useRef(null)
-  const wasAsking = useRef(false)
-  useEffect(() => {
-    if (asking) keep.current?.focus()
-    else if (wasAsking.current) trigger.current?.focus()
-    wasAsking.current = asking
-  }, [asking])
-
-  if (!asking) return <button ref={trigger} type="button" className="sr-secondary"
-    aria-label={`Delete ${name}`} onClick={() => setAsking(true)}>Delete</button>
-  return <div className="cl-confirm" role="group" aria-label={`Delete ${name}?`}>
-    <p>Delete {name}? This cannot be undone.</p>
-    <button type="button" className="sr-secondary" onClick={onDelete}>Yes, delete</button>
-    <button ref={keep} type="button" className="sr-secondary" onClick={() => setAsking(false)}>Keep</button>
-  </div>
 }
 
 function Library({ characters, notice, actions, onImport, campaignLink }) {
@@ -237,7 +218,7 @@ function PremadePreview({ onSave }) {
   const choice = winter ?? premades.find((entry) => entry.id === id)
   if (!choice) return <Navigate to="/companion/premades" replace />
   const sheet = winter ? makeWinterPremade(winter) : makePremade(choice)
-  return <CharacterSheet sheet={sheet} back="/companion/premades" backLabel="Premade characters">
+  return <CharacterSheet sheet={sheet} back="/companion/premades" backLabel="Premade characters" share={<SharePremade id={id} />}>
     <button className="sr-button" type="button" onClick={() => {
       try { onSave(sheet) } catch { setError('Could not save on this device. You can still print or export this sheet.') }
     }}>Add to My Characters</button>
@@ -258,6 +239,8 @@ function SavedCharacter({ characters, notice, actions, joining }) {
     <Login key={id} localSheet={sheet} />
   </main>
   return <CharacterSheet sheet={sheet} back="/companion" backLabel="My Characters" notice={notice.error || notice.forId === id ? notice : null}
+    editor={<EditCharacterProfile key={id} identity={sheet.identity} onSave={(identityUpdate) =>
+      actions.change(id, (current) => ({ ...current, identity: { ...current.identity, ...identityUpdate } }))} />}
     tracker={sheet.hp && <SheetTracker sheet={sheet} onChange={(update) => actions.change(id, update)} />}
     footer={<div className="cl-actions companion-screen-only">
       <button type="button" className="sr-secondary" onClick={() => {
@@ -271,17 +254,53 @@ function SavedCharacter({ characters, notice, actions, joining }) {
     </div>} />
 }
 
-function CharacterSheet({ sheet, back, backLabel, children, tracker, footer, notice }) {
+function EditCharacterProfile({ identity, onSave }) {
+  const [editing, setEditing] = useState(false)
+  const [error, setError] = useState('')
+  if (!editing) return <button type="button" className="sr-secondary companion-screen-only"
+    onClick={() => { setError(''); setEditing(true) }}>Edit character profile</button>
+
+  function submit(event) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const fields = Object.fromEntries([...data].map(([key, value]) => [key, value.trim()]))
+    if (!fields.name) { setError('Enter a character name.'); return }
+    if (!onSave(fields)) { setError('Could not save your changes. Try again.'); return }
+    setEditing(false)
+  }
+
+  return <form className="ct-tracker companion-screen-only" aria-label="Edit character profile" onSubmit={submit}>
+    <h2>Edit character profile</h2>
+    <div className="ct-grid">
+      <label className="sr-field">Character name<input name="name" required maxLength={60} defaultValue={identity.name} /></label>
+      <label className="sr-field">Alignment<input name="alignment" maxLength={60} defaultValue={identity.alignment ?? ''} /></label>
+    </div>
+    <label className="sr-field">Appearance and description
+      <textarea name="description" rows={3} maxLength={2000} defaultValue={identity.description ?? ''} />
+    </label>
+    <label className="sr-field">Backstory<textarea name="backstory" rows={3} maxLength={4000} defaultValue={identity.backstory ?? ''} /></label>
+    {error && <p role="alert">{error}</p>}
+    <div className="cl-actions">
+      <button type="submit" className="sr-button">Save profile</button>
+      <button type="button" className="sr-secondary" onClick={() => setEditing(false)}>Cancel</button>
+    </div>
+  </form>
+}
+
+function CharacterSheet({ sheet, back, backLabel, children, tracker, footer, notice, share, editor }) {
   const { identity } = sheet
   return <main className="sr-main space-y-4 companion-print-sheet">
     <Link className="sr-text-button companion-screen-only" to={back}>← {backLabel}</Link>
-    <h1 className="text-3xl text-gold companion-screen-only">{identity.name}</h1>
+    {characterArt(sheet.premadeId) ? <CharacterDossier sheet={sheet} /> :
+      <h1 className="text-3xl text-gold companion-screen-only">{identity.name}</h1>}
     <div className="cl-actions companion-screen-only">
       {children}
       <button type="button" className={children ? 'sr-secondary' : 'sr-button'} onClick={() => window.print()}>Print / Save as PDF</button>
       <button type="button" className="sr-secondary" onClick={() => downloadCharacter(sheet)}>Export file</button>
+      {share}
     </div>
     {notice && <div className="companion-screen-only"><Notice notice={notice} /></div>}
+    {editor}
     {tracker}
     <CompanionSheetPages sheet={sheet} />
     {footer}

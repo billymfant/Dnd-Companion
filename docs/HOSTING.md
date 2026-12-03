@@ -20,5 +20,23 @@ GitHub, Netlify rebuilds by itself and the address shows the new version a few m
   text fallback for those campaigns. Scene pictures, boards and portraits are all there.
 - **Sessions live in the browser of each device.** Use the session backup download and restore to
   move a session from one device to another.
-- **The players' screen** must be a second window of the same browser on the same device.
+- **The same-device player screen** is for a second window of the same browser on the same device.
 - The address is not password protected: anyone who has it can open the site.
+
+## Live player links
+
+Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Netlify for the
+frontend build, or keep the existing values if accounts already work there.
+Apply the Supabase migration `202612030001_live_table_shares.sql` before
+deploying this version. Use the project's public client key for the frontend.
+
+Sign in on the hosted app, then start or resume a session. Click **Share live
+table**, then **Copy player link**. Players can open the link without signing in.
+Use **Show to players** for a location, or **Show board to players** for a board
+with its current token positions. Navigating on the DM screen leaves the players
+on the last view you shared. Press the show button again to update their screen.
+
+The link lasts 24 hours. **Stop sharing** closes it early. Anyone with the link
+can see the current published view, so pass it only to the group. The shared
+view carries only player-facing content. Deployable scene art and boards can be
+shown. Local scanned maps and campaign notes remain on the DM side.

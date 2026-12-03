@@ -5,6 +5,7 @@ import { baselineParty, scaleRoster, startCombat } from './combat.js'
 import { toggleFound } from './runs.js'
 import SessionWorkspace from './SessionWorkspace.jsx'
 import AdventureMap from './AdventureMap.jsx'
+import LiveTableShare from './LiveTableShare.jsx'
 import { WinterClock, WinterMap } from './WinterSiege.jsx'
 import Board from './Board.jsx'
 import People from './People.jsx'
@@ -118,7 +119,9 @@ function AskHelper({ campaignId, sceneId, run }) {
     setAnswers((all) => [{ id: entryId, question: asked, text: '' }, ...all])
     abort.current = new AbortController()
     try {
-      await askHelper(campaignId, { sceneId, question: asked, notes: run.notes, party: run.party, useSource },
+      const party = run.party.map(({ name, className, level, hp, maxHp, ac, conditions }) =>
+        ({ name, className, level, hp, maxHp, ac, conditions }))
+      await askHelper(campaignId, { sceneId, question: asked, notes: run.notes, party, useSource },
         (full) => setAnswers((all) => all.map((a) => a.id === entryId ? { ...a, text: full } : a)), abort.current.signal)
       setQuestion('')
     } catch (e) {
@@ -162,11 +165,11 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
       {art.picture && <img className="dm-scene-art" src={art.picture} alt={`Illustration of ${scene.title}`} loading="lazy" />}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && !run.shown.board && !run.shown.npcId}
-          onClick={() => onChange({ shown: { sceneId: scene.id, board: false } })}>Show picture to players</button>
+          onClick={() => onChange({ shown: { sceneId: scene.id, board: false } })}>Show picture on this device</button>
         {art.board && <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && Boolean(run.shown.board)}
-          onClick={() => onChange({ shown: { sceneId: scene.id, board: true } })}>Show board to players</button>}
+          onClick={() => onChange({ shown: { sceneId: scene.id, board: true } })}>Show board on this device</button>}
         {art.board && <button type="button" className="dm-control" onClick={() => onTool('combat')}>Open board</button>}
-        <Link className="sr-secondary" to={`/table/${run.id}`} target="_blank" rel="noopener noreferrer">Open players’ screen ↗</Link>
+        <Link className="sr-secondary" to={`/table/${run.id}`} target="_blank" rel="noopener noreferrer">Open same-device screen ↗</Link>
       </div>
       <p className="text-sm text-muted">{run.shown?.npcId ? `Players are seeing ${pkg.npcs.find(({ id }) => id === run.shown.npcId)?.name ?? 'a character'}.`
         : run.shown?.sceneId === scene.id ? `Players are seeing this scene’s ${run.shown.board ? 'board' : 'picture'}.`
@@ -291,9 +294,13 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
     if (changes.sceneId) { setShowOverview(false); setTool(next ? 'combat' : 'scene'); top.current?.scrollIntoView({ block: 'start' }) }
   }
 
-  return <div ref={top}>
+  return <div ref={top} className="grid gap-3">
+    <LiveTableShare runId={run.id} scene={!showOverview && {
+      campaignTitle: pkg.title, title: scene.title, readAloud: scene.read_aloud, picture: art.picture,
+    }} board={!showOverview && art.board && { board: art.board.url, saved: run.boards?.[art.board.id] }} />
     <SessionWorkspace title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
-      tool={tool} onTool={setTool} party={run.party} combat={run.combat} onCombat={(combat) => change({ combat })}
+      tool={tool} onTool={setTool} party={run.party} onHeroUpdate={(heroUpdate) => change({ heroUpdate })}
+      combat={run.combat} onCombat={(combat) => change({ combat })}
       notes={run.notes} onNotes={(notes) => change({ notes })}
       map={isWinter ? <WinterMap key={scene.id} initialFloor={scene.floor} /> :
         localPackage && <AdventureMap key={scene.id} campaign={pkg} scene={scene} decisions={run.decisions}
