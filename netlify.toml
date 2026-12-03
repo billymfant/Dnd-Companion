@@ -1,0 +1,19 @@
+# Hosting on Netlify: every push to GitHub rebuilds and republishes the site.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# The app is a single page: every address opens index.html and the app shows the right screen.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Keep the site out of search engines; it is for one table of friends.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
