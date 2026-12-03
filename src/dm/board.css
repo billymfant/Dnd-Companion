@@ -1,0 +1,36 @@
+@layer sr {
+  .dm-board { display: grid; gap: .75rem; }
+  .dm-board-frame { position: relative; overflow: hidden; border: 1px solid var(--color-panel-2); border-radius: .25rem; background: var(--color-panel-2); touch-action: none; user-select: none; container-type: inline-size; }
+  .dm-board-frame img { display: block; width: 100%; height: auto; }
+  .dm-board-grid { position: absolute; inset: 0; pointer-events: none; opacity: .45;
+    background-image: linear-gradient(to right, var(--color-ink) 1px, transparent 1px), linear-gradient(to bottom, var(--color-ink) 1px, transparent 1px);
+    background-size: calc(100% / var(--cols)) calc(100% / var(--rows)); }
+  .dm-token { position: absolute; display: grid; place-items: center; width: calc(100cqw / var(--cols) * .86); aspect-ratio: 1; min-width: 1.1rem;
+    transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--color-ink); font: 700 clamp(.55rem, calc(100cqw / var(--cols) * .36), 1.4rem)/1 var(--font-sans);
+    box-shadow: 0 1px 4px oklch(0% 0 0 / .6); cursor: grab; padding: 0; }
+  .dm-token[data-kind="hero"] { background: var(--color-gold); color: var(--color-on-gold); }
+  .dm-token[data-kind="enemy"] { background: var(--color-danger-fill); color: var(--color-parchment); }
+  .dm-token[aria-pressed="true"] { outline: 3px solid var(--color-parchment); outline-offset: 1px; z-index: 2; }
+  .dm-token:active { cursor: grabbing; z-index: 3; }
+  span.dm-token { cursor: default; }
+  .dm-token-key { position: static; display: inline-grid; width: 1.6rem; min-width: 1.6rem; transform: none; font-size: .7rem; vertical-align: middle; cursor: default; box-shadow: none; }
+  .dm-board-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .dm-board-size { display: inline-flex; gap: .4rem; }
+  .dm-board-key { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .9rem; }
+  .dm-scene-art { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .25rem; background: var(--color-panel-2); }
+
+  .dm-npc-portrait { width: 4.5rem; aspect-ratio: 1; object-fit: cover; border-radius: .35rem; border: 1px solid var(--color-panel-2); background: var(--color-panel-2); flex: none; }
+  .player-person { justify-items: center; text-align: center; align-content: center; min-height: 90dvh; }
+  .player-person .dm-npc-portrait { width: min(60dvh, 80vw); }
+
+  /* The players' screen: one link for the whole night, shown on a TV or second monitor. */
+  .player-table { max-width: 110rem; margin-inline: auto; padding: clamp(.75rem, 2vw, 1.5rem); display: grid; gap: 1rem; }
+  .player-table h1 { font: clamp(1.6rem, 3.5vw, 2.6rem)/1.2 var(--font-display); color: var(--color-gold); }
+  .player-table blockquote { max-width: 70ch; font: italic clamp(1.1rem, 1.6vw, 1.45rem)/1.6 Georgia, serif; border-inline-start: 2px solid var(--color-gold); padding-inline-start: .9rem; }
+  .player-table .dm-scene-art { max-height: 78dvh; }
+  body:has(.player-table) .sr-preview-bar { display: none; }
+}
+
+@media (min-width: 900px) {
+  .dm-live .dm-live-columns[data-tool="combat"][data-board] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); }
+}

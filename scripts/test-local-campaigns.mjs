@@ -1,12 +1,15 @@
 ﻿import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localCampaigns } from '../src/data/local-campaigns.js'
-import { startImportedRun, updateImportedRun } from '../src/dm/runs.js'
+import { restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
 
 test('each local campaign can start, navigate and restore', () => {
   assert.deepEqual(localCampaigns.map(({ id }) => id), [
     'winters-crest', 'dues-for-the-dead', 'death-house', 'frog-idol', 'clam-island',
+    'delian-tomb', 'temple-of-the-dragonknights', 'gribbits-detective-agency', 'talisman-of-the-dark-sorrow',
+    'forest-of-forgotten-dragons', 'the-hangover', 'tournament-of-tokens', 'the-scroll-thief',
+    'hoard-dragon-queen-encounters', 'winters-splendor', 'crypts-of-kelemvor', 'barber-of-silverymoon', 'tyranny-in-phlan',
   ])
   for (const pkg of localCampaigns) {
     const ids = new Set(pkg.scenes.map(({ id }) => id))
@@ -25,4 +28,22 @@ test('each local campaign can start, navigate and restore', () => {
     assert.equal(restored.notes, 'Next session')
     assert.deepEqual(restored.visited, [pkg.scenes[0].id, pkg.scenes.at(-1).id])
   }
+})
+
+test('a saved session can be archived and restored without losing progress', () => {
+  const [pkg] = localCampaigns
+  const hero = [{ id: 'hero', name: 'Hero', level: pkg.level_min }]
+  const first = updateImportedRun(startImportedRun(pkg, hero), { notes: 'Keep me' }, pkg)
+  const second = startImportedRun(pkg, hero)
+  const archived = setArchived([first, second], first.id, true)
+  assert.deepEqual(splitArchived(archived).archived.map(({ id }) => id), [first.id])
+  assert.deepEqual(splitArchived(archived).current.map(({ id }) => id), [second.id])
+  // Survives a save and reload, and playing on does not un-archive or lose it.
+  const reloaded = restoreImportedRuns(JSON.stringify(archived))
+  assert.equal(reloaded[0].archived, true)
+  assert.equal(updateImportedRun(reloaded[0], { notes: 'More' }, pkg).archived, true)
+  assert.equal(reloaded[0].notes, 'Keep me')
+  const back = setArchived(reloaded, first.id, false)
+  assert.equal(splitArchived(back).archived.length, 0)
+  assert.equal(readSessionBackup(JSON.stringify(makeSessionBackup(reloaded[0]))).run.notes, 'Keep me')
 })

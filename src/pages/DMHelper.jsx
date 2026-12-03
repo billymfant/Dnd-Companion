@@ -7,12 +7,13 @@ import { getCampaign } from '../dm/api.js'
 import SessionWorkspace from '../dm/SessionWorkspace.jsx'
 import { LIBRARY_KEY, partyMemberFromSheet, savedCharacters } from '../dm/party.js'
 import { downloadSessionBackup, makeSessionBackup, MAX_SESSION_BACKUP_BYTES, readSessionBackup } from '../dm/session-backup.js'
-import { IMPORTED_RUNS_KEY, restoreImportedRuns, startImportedRun, updateImportedRun } from '../dm/runs.js'
+import { IMPORTED_RUNS_KEY, restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../dm/runs.js'
 import ForestSceneWorkspace, { ForestSceneMap } from '../components/ForestSceneWorkspace.jsx'
 import { CLASSES } from '../data/srd/classes.js'
 import { campaign, restoreRuns, startRun, updateRun } from '../data/high-forest.js'
 import { wintersCrest } from '../data/winters-crest.js'
 import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
+import { artSummary, useCampaignArt } from '../dm/campaign-art.js'
 import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { RealmHeader } from '../realm/components.jsx'
@@ -40,6 +41,10 @@ function CampaignRunner({ storageKey }) {
   const [className, setClassName] = useState(CLASSES[0].name)
   const [level, setLevel] = useState(String(campaign.level))
   const [campaignId, setCampaignId] = useState('')
+  const art = useCampaignArt()
+  const levelLabel = (entry) => entry.level_min === entry.level_max ? `Level ${entry.level_min}` : `Levels ${entry.level_min}–${entry.level_max}`
+  const builtCampaigns = localCampaigns.filter((entry) => artSummary(art, entry.id).built)
+  const plainCampaigns = localCampaigns.filter((entry) => !artSummary(art, entry.id).built)
   const [allowMismatch, setAllowMismatch] = useState(false)
   const [saveError, setSaveError] = useState(false)
   const [startError, setStartError] = useState('')
@@ -83,6 +88,20 @@ function CampaignRunner({ storageKey }) {
     } catch {
       setSaveError(true)
     }
+  }
+
+  // One list for the saved-sessions screen: campaign sessions first, then the built-in example.
+  const sessions = [
+    ...importedRuns.map((entry) => ({ id: entry.id, archived: Boolean(entry.archived), imported: true,
+      verb: entry.finished ? 'Review' : 'Resume', label: `${entry.campaignTitle} · ${entry.party.map((hero) => hero.name).join(', ')}` })),
+    ...runs.map((entry) => ({ id: entry.id, archived: Boolean(entry.archived), imported: false,
+      verb: entry.finished ? 'Review' : 'Resume', label: `${campaign.title} · ${campaign.scenes.find(({ id }) => id === entry.sceneId).title}` })),
+  ]
+  const { current: currentSessions, archived: archivedSessions } = splitArchived(sessions)
+
+  function archiveSession(entry, archived) {
+    if (entry.imported) saveImported(setArchived(importedRuns, entry.id, archived))
+    else save(setArchived(runs, entry.id, archived))
   }
 
   function addCharacter(event) {
@@ -182,18 +201,27 @@ function CampaignRunner({ storageKey }) {
             <input type="file" accept=".json,application/json" onChange={restoreSession} />
           </label>
           {!runs.length && !importedRuns.length && <p>No saved sessions yet. Choose Start a game to create one.</p>}
+          {sessions.length > 0 && !currentSessions.length && <p>Every saved session is archived. Open the archive below to bring one back.</p>}
           <ul className="grid gap-2">
-            {importedRuns.map((entry) => <li key={entry.id}>
-              <button className={button} onClick={() => setActiveId(entry.id)}>
-                {entry.finished ? 'Review' : 'Resume'} · {entry.campaignTitle} · {entry.party.map((hero) => hero.name).join(', ')}
-              </button>
-            </li>)}
-            {runs.map((entry) => <li key={entry.id}>
-              <button className={button} onClick={() => setActiveId(entry.id)}>
-                {entry.finished ? 'Review' : 'Resume'} · {campaign.title} · {campaign.scenes.find(({ id }) => id === entry.sceneId).title}
-              </button>
+            {currentSessions.map((entry) => <li key={entry.id} className="flex flex-wrap items-center gap-2">
+              <button className={button} onClick={() => setActiveId(entry.id)}>{entry.verb} · {entry.label}</button>
+              <button type="button" className="dm-control" aria-label={`Archive ${entry.label}`}
+                onClick={() => archiveSession(entry, true)}>Archive</button>
             </li>)}
           </ul>
+          {archivedSessions.length > 0 && <details>
+            <summary className="cursor-pointer text-gold">Archived sessions ({archivedSessions.length})</summary>
+            <p className="pt-2 text-sm text-muted">Archived sessions keep all their progress. Restore one to put it back in the list above.</p>
+            <ul className="grid gap-2 pt-2">
+              {archivedSessions.map((entry) => <li key={entry.id} className="flex flex-wrap items-center gap-2">
+                <span>{entry.label}</span>
+                <button type="button" className="dm-control" aria-label={`Restore ${entry.label}`}
+                  onClick={() => archiveSession(entry, false)}>Restore</button>
+                <button type="button" className="dm-control" aria-label={`Open ${entry.label}`}
+                  onClick={() => setActiveId(entry.id)}>Open</button>
+              </li>)}
+            </ul>
+          </details>}
         </section>}
         {setup === 'start' && <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <section className={panel} aria-labelledby="dm-party">
@@ -235,12 +263,21 @@ function CampaignRunner({ storageKey }) {
             setStartError('')
           }}>
             <option value="">Select a campaign</option>
-            {localCampaigns.map((entry) => <option key={entry.id} value={entry.id}>
-              {entry.title} · {entry.level_min === entry.level_max ? `Level ${entry.level_min}` : `Levels ${entry.level_min}–${entry.level_max}`}
-            </option>)}
+            {builtCampaigns.length > 0 && <optgroup label="★ Fully built: pictures, boards and portraits">
+              {builtCampaigns.map((entry) => <option key={entry.id} value={entry.id}>★ {entry.title} · {levelLabel(entry)}</option>)}
+            </optgroup>}
+            <optgroup label={builtCampaigns.length > 0 ? 'Playable, no pictures yet' : 'Built-in campaigns'}>
+              {plainCampaigns.map((entry) => <option key={entry.id} value={entry.id}>{entry.title} · {levelLabel(entry)}</option>)}
+            </optgroup>
             {ready.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}{entry.levelMin > 0 ? ` · Levels ${entry.levelMin}–${entry.levelMax}` : ''}</option>)}
             <option value={campaign.id}>{campaign.title} · Level {campaign.level} (built-in example)</option>
           </select></label>
+          {localPackage && (() => {
+            const { built, pictures, boards, portraits } = artSummary(art, localPackage.id)
+            return <p className="text-sm text-muted">{built
+              ? <><span className="text-gold">★ Fully built.</span> {pictures} scene pictures, {boards} battle boards and {portraits} character portraits are ready.</>
+              : 'Playable: all scenes, fights and characters are written. No pictures, boards or portraits have been made for it yet.'}</p>
+          })()}
           {localPackage?.id === wintersCrest.id && <section className="grid gap-2" aria-label="Winter’s Crest premades">
             <h3 className="text-lg text-gold">Level-5 premades</h3>
             <p className="text-sm text-muted">Add any of these characters to the party, or open a sheet to share with a player.</p>

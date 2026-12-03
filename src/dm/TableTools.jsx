@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { QUICK_DICE, rollD20, rollDie, rollExpression } from './dice.js'
 import {
   CONDITIONS, addCombatant, changeHp, missingInitiative, nextTurn, ordered, previousTurn,
-  removeCombatant, startCombat, toggleCondition, updateCombatant,
+  removeCombatant, rollInitiative, startCombat, toggleCondition, updateCombatant,
 } from './combat.js'
 
 const button = 'min-h-11 rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
@@ -73,6 +73,8 @@ function Row({ entry, active, combat, onCombat }) {
     <div className="flex flex-wrap items-center gap-2">
       <label className="grid gap-1 text-sm">Init<input aria-label={`Initiative for ${entry.name}`} className={`${field} w-16`} type="number" value={entry.initiative ?? ''}
         onChange={(e) => onCombat(updateCombatant(combat, entry.id, { initiative: e.target.value }))} /></label>
+      <button type="button" className={small} aria-label={`Roll for ${entry.name} with the app`} title="Roll with the app"
+        onClick={() => onCombat(rollInitiative(combat, entry.id))}>🎲</button>
       <div className="grid min-w-32 flex-1">
         <strong className={down ? 'line-through' : ''}>{entry.name}</strong>
         <span className="text-sm text-muted">{entry.kind === 'player' ? 'Player character' : 'Creature'}{active && ' · acting now'}{down && ' · at 0 HP'}</span>
@@ -107,8 +109,9 @@ export function CombatTracker({ combat, onCombat, party }) {
 
   if (!combat) return <section className={panel} aria-labelledby="combat-tracker">
     <h3 id="combat-tracker" className="text-lg text-gold">Combat</h3>
-    <p>When a fight starts, everyone rolls initiative (a d20 plus their Dexterity modifier) and acts in order from highest to lowest.</p>
-    <div><button type="button" className={button} onClick={() => onCombat(startCombat({ party }))}>Start a fight</button></div>
+    <p>No fight is running. Press “Run this fight” on an encounter in the scene to load its creatures against your party, or start an empty fight and add creatures by hand.</p>
+    <p className="text-sm text-muted">When a fight starts, everyone rolls initiative (a d20 plus their Dexterity modifier) and acts in order from highest to lowest.</p>
+    <div><button type="button" className={button} onClick={() => onCombat(startCombat({ party }))}>Start an empty fight</button></div>
   </section>
 
   const order = ordered(combat)
@@ -117,13 +120,13 @@ export function CombatTracker({ combat, onCombat, party }) {
   function add(event) {
     event.preventDefault()
     if (!name.trim()) return
-    onCombat(addCombatant(combat, { name, hp, initiative: rollDie(20) }))
+    onCombat(addCombatant(combat, { name, hp }))
     setName(''); setHp('')
   }
 
   return <section className={panel} aria-labelledby="combat-tracker">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id="combat-tracker" className="text-lg text-gold">Combat · round {combat.round}</h3>
+      <div><h3 id="combat-tracker" className="text-lg text-gold">Combat · round {combat.round}</h3>{combat.name && <p className="text-sm text-muted">{combat.name}</p>}</div>
       {ending
         ? <div className="flex flex-wrap items-center gap-2"><span>End this fight and clear the tracker?</span>
           <button type="button" className={small} onClick={() => { setEnding(false); onCombat(null) }}>End fight</button>
@@ -131,7 +134,12 @@ export function CombatTracker({ combat, onCombat, party }) {
         : <button type="button" className={small} onClick={() => setEnding(true)}>End fight</button>}
     </div>
     <p role="status" className="text-lg">{current ? <>It is <strong>{current.name}</strong>’s turn.</> :
-      missing.length ? `Ask for initiative from: ${missing.join(', ')}. Creatures were rolled for you; change any number you like.` : 'Everyone has an initiative. Press “Begin first turn”.'}</p>
+      missing.length ? `Initiative still needed from: ${missing.join(', ')}. Type in what was rolled at the table, or let the app roll.` : 'Everyone has an initiative. Press “Begin first turn”.'}</p>
+    {missing.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Roll initiative with the app">
+      {combat.combatants.some((c) => c.kind !== 'player' && c.initiative === null) &&
+        <button type="button" className={small} onClick={() => onCombat(rollInitiative(combat, 'monster'))}>🎲 Roll for the creatures</button>}
+      <button type="button" className={small} onClick={() => onCombat(rollInitiative(combat))}>🎲 Roll for everyone missing</button>
+    </div>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={small} disabled={!current} onClick={() => onCombat(previousTurn(combat))}>Previous</button>
       <button type="button" className={button} disabled={!order.length} onClick={() => onCombat(nextTurn(combat))}>{current ? 'Next turn' : 'Begin first turn'}</button>
@@ -144,6 +152,10 @@ export function CombatTracker({ combat, onCombat, party }) {
       <label className="grid gap-1 text-sm">HP<input className={`${field} w-20`} type="number" min="0" value={hp} onChange={(e) => setHp(e.target.value)} /></label>
       <button className={small} disabled={!name.trim()}>Add</button>
     </form>
-    <p className="text-sm text-muted">Creature hit points and armor class come from the stat block in your adventure; type them in when the fight starts.</p>
+    <details className="rounded border border-panel-2 p-2">
+      <summary className="cursor-pointer text-gold">🎲 App dice (when you are not rolling real ones)</summary>
+      <div className="pt-2"><DiceTray /></div>
+    </details>
+    <p className="text-sm text-muted">Attack and damage rolls are made with real dice at the table: type the damage into “Amount”. Creature hit points and armor class come from the adventure.</p>
   </section>
 }

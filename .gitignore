@@ -35,3 +35,9 @@ scripts/5.5e.txt
 # Imported campaigns (your adventure PDFs and their AI breakdowns) stay on this computer
 campaign-library/
 /public/campaign-maps/
+# Campaign pictures: the compressed copies the app shows are saved with the project;
+# the generated list and the full-size originals stay on this computer.
+/public/campaign-art/manifest.json
+/campaign-art-originals/
+# Source adventure files (PDFs and archives) — do not publish
+/campaigns/

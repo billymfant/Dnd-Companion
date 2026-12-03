@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { parseDice, rollExpression, rollD20, rollDie } from '../src/dm/dice.js'
 import {
   parseCreatures, startCombat, ordered, nextTurn, previousTurn, changeHp, toggleCondition,
-  removeCombatant, addCombatant, updateCombatant, missingInitiative, restoreCombat,
+  removeCombatant, addCombatant, updateCombatant, missingInitiative, restoreCombat, rollInitiative, baselineParty, scaleRoster,
 } from '../src/dm/combat.js'
 import { savedCharacters, partyMemberFromSheet } from '../src/dm/party.js'
 import { restoreImportedRuns, startImportedRun, toggleFound, updateImportedRun } from '../src/dm/runs.js'
@@ -31,7 +31,7 @@ test('Winter’s Crest branches, NPCs, and encounter rosters resolve', () => {
     for (const entry of scene.encounters) assert.ok(entry.roster.every((creature) => creature.loot && creature.hp > 0 && creature.ac > 0))
   }
   const fight = wintersCrest.scenes.find(({ id }) => id === 'last-stand').encounters[0]
-  const combat = startCombat({ roster: fight.roster, random: faces(20, 10) })
+  const combat = startCombat({ roster: fight.roster, random: faces(20, 10), rollCreatures: true })
   const [king] = combat.combatants
   assert.deepEqual([king.hp, king.ac, king.initiative], [161, 13, 11])
   assert.match(king.note, /does not|lists no reward/)
@@ -104,7 +104,7 @@ test('creature text from an encounter becomes individual combatants', () => {
 })
 
 test('combat: order, turns, rounds, hit points and conditions', () => {
-  let combat = startCombat({ party: [{ name: 'Mira', hp: 20, maxHp: 24, ac: 15 }, { name: 'Bram' }], creatures: '2 goblins', random: faces(20, 12, 12) })
+  let combat = startCombat({ party: [{ name: 'Mira', hp: 20, maxHp: 24, ac: 15 }, { name: 'Bram' }], creatures: '2 goblins', random: faces(20, 12, 12), rollCreatures: true })
   assert.deepEqual(missingInitiative(combat), ['Mira', 'Bram'], 'players report their own initiative')
   const [mira, bram, g1] = combat.combatants
   assert.equal(mira.hp, 20); assert.equal(mira.maxHp, 24); assert.equal(g1.initiative, 12); assert.equal(g1.name, 'goblins 1')
@@ -166,4 +166,85 @@ test('found clues toggle per scene', () => {
   assert.deepEqual(once, { 'c1-s1': ['clues:0'] })
   assert.deepEqual(toggleFound(once, 'c1-s1', 'clues:0'), { 'c1-s1': [] })
   assert.deepEqual(toggleFound(once, 'c2-s1', 'rewards:1'), { 'c1-s1': ['clues:0'], 'c2-s1': ['rewards:1'] })
+})
+
+// ---- Battle boards and campaign art ----
+import { addFight, addParty, clearEnemies, emptyBoard, moveToken, nudgeToken, removeToken, restoreBoard, setColumns, setUpFight, snap } from '../src/dm/board.js'
+import { artSummary, findArt, findPortrait } from '../src/dm/campaign-art.js'
+import { listArt } from './build-art-manifest.mjs'
+import { mkdtempSync, mkdirSync as makeDir, writeFileSync as writeFile } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join as joinPath } from 'node:path'
+
+test('board tokens snap to squares, never stack, and survive a reload', () => {
+  const aspect = 16 / 9
+  assert.deepEqual(snap(0, 0, 24, aspect), { x: 0.5 / 24, y: 0.5 / 14 })
+  assert.deepEqual(snap(2, 2, 24, aspect), { x: 23.5 / 24, y: 13.5 / 14 })
+  const party = [{ id: 'a', name: 'Ana Brightblade' }, { id: 'b', name: 'Bo' }]
+  let board = addParty(emptyBoard(), party, aspect)
+  assert.deepEqual(board.tokens.map(({ label, kind }) => [label, kind]), [['AB', 'hero'], ['B', 'hero']])
+  assert.equal(addParty(board, party, aspect).tokens.length, 2, 'placing the party twice adds nobody')
+  board = addFight(board, { name: 'Goblins', roster: [{ name: 'Goblin', count: 5 }, { name: 'Bugbear', count: 1 }] }, aspect)
+  assert.deepEqual(board.tokens.slice(2).map(({ label }) => label), ['G1', 'G2', 'G3', 'G4', 'G5', 'B'])
+  const squares = new Set(board.tokens.map(({ x, y }) => `${x.toFixed(4)}:${y.toFixed(4)}`))
+  assert.equal(squares.size, board.tokens.length, 'no two tokens share a square')
+  const hero = board.tokens[0]
+  const moved = nudgeToken(board, hero.id, 1, 0, aspect).tokens[0]
+  assert.ok(Math.abs(moved.x - (hero.x + 1 / 24)) < 1e-9 && moved.y === hero.y)
+  assert.deepEqual(moveToken(board, hero.id, 0.5, 0.5, aspect).tokens[0].x, 12.5 / 24)
+  assert.equal(removeToken(board, hero.id).tokens.length, 7)
+  assert.equal(clearEnemies(board).tokens.length, 2)
+  assert.equal(setColumns(board, 500).cols, 48)
+  assert.deepEqual(restoreBoard(JSON.parse(JSON.stringify(board))), board)
+  assert.deepEqual(restoreBoard({ cols: 'x', tokens: [{ id: 1 }, null] }), emptyBoard())
+})
+
+test('campaign art is listed from disk and looked up per scene', () => {
+  const root = mkdtempSync(joinPath(tmpdir(), 'art-'))
+  makeDir(joinPath(root, 'delian-tomb', 'boards'), { recursive: true })
+  makeDir(joinPath(root, 'delian-tomb', 'npcs'), { recursive: true })
+  for (const file of ['delian-tomb/road.jpg', 'delian-tomb/notes.txt', 'delian-tomb/boards/prayer.png', 'delian-tomb/npcs/peter.jpg']) writeFile(joinPath(root, file), '')
+  const art = listArt(root)
+  assert.deepEqual(art, { 'delian-tomb': { scenes: { road: 'road.jpg' }, boards: { prayer: 'prayer.png' }, npcs: { peter: 'peter.jpg' } } })
+  assert.equal(findPortrait(art, 'delian-tomb', 'peter'), '/campaign-art/delian-tomb/npcs/peter.jpg')
+  assert.equal(findPortrait(art, 'delian-tomb', 'nobody'), null)
+  assert.deepEqual(artSummary(art, 'delian-tomb'), { pictures: 1, boards: 1, portraits: 1, built: true })
+  assert.deepEqual(artSummary(art, 'death-house'), { pictures: 0, boards: 0, portraits: 0, built: false })
+  assert.deepEqual(findArt(art, 'delian-tomb', 'road'), { picture: '/campaign-art/delian-tomb/road.jpg', board: null })
+  // "rescued" happens in the prayer room, so it reuses that board and its tokens.
+  assert.deepEqual(findArt(art, 'delian-tomb', 'rescued').board, { id: 'prayer', url: '/campaign-art/delian-tomb/boards/prayer.png' })
+  assert.deepEqual(findArt(art, 'death-house', 'door'), { picture: null, board: null })
+  assert.deepEqual(findArt(null, 'delian-tomb', 'road'), { picture: null, board: null })
+})
+
+test('real dice come first: nobody has initiative until it is typed in or the app is asked to roll', () => {
+  const start = startCombat({ party: [{ name: 'Mira' }], roster: [{ name: 'Goblin', count: 2, hp: 7, ac: 15, initiativeModifier: 2 }], name: 'Goblin patrol' })
+  assert.equal(start.name, 'Goblin patrol')
+  assert.deepEqual(missingInitiative(start), ['Mira', 'Goblin 1', 'Goblin 2'])
+  const creatures = rollInitiative(start, 'monster', () => 0.5)
+  assert.deepEqual(creatures.combatants.map((c) => c.initiative), [null, 13, 13], 'd20 (11) plus the goblin modifier')
+  const typed = updateCombatant(creatures, creatures.combatants[0].id, { initiative: 17 })
+  assert.deepEqual(rollInitiative(typed, undefined, () => 0).combatants.map((c) => c.initiative), [17, 13, 13], 'numbers from the table are never overwritten')
+  const one = rollInitiative(typed, typed.combatants[1].id, () => 0)
+  assert.deepEqual(one.combatants.map((c) => c.initiative), [17, 3, 13], 'the dice button on one row re-rolls only that row')
+})
+
+test('starting a fight puts the party and that fight on the board once', () => {
+  const fight = { name: 'Goblin patrol', roster: [{ name: 'Goblin', count: 2 }] }
+  const party = [{ id: 'a', name: 'Ana' }]
+  const once = setUpFight(undefined, party, fight)
+  assert.deepEqual(once.tokens.map((token) => token.label), ['A', 'G1', 'G2'])
+  assert.equal(setUpFight(once, party, fight).tokens.length, 3)
+  assert.equal(setUpFight(once, party, { name: 'Empty', roster: [] }).tokens.length, 3)
+})
+
+test('enemy numbers can follow the size of the party', () => {
+  const sizes = { '3–5 characters': 4, '3–7 (tuned for five level-2 characters)': 5, '': 4, '2 by default': 2, 'Written for two characters; scale up for more': 2,
+    '4': 4, 'Four characters (written for the four Rat Queens)': 4, '3–7 characters, tuned for 4': 4, '3–7 characters (written for five 6th-level characters)': 5 }
+  for (const [text, expected] of Object.entries(sizes)) assert.equal(baselineParty(text), expected, text)
+  const roster = [{ name: 'Goblin', count: 5 }, { name: 'Bugbear', count: 1 }]
+  assert.deepEqual(scaleRoster(roster, 7, 4).map((c) => c.count), [9, 1], 'the group grows, the lone bugbear stays alone')
+  assert.deepEqual(scaleRoster(roster, 2, 4).map((c) => c.count), [3, 1])
+  assert.equal(scaleRoster(roster, 4, 4), roster)
+  assert.deepEqual(scaleRoster([{ name: 'Rat', count: 15 }], 7, 2).map((c) => c.count), [20], 'never more than twenty of one creature')
 })

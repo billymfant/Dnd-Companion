@@ -37,7 +37,25 @@ export function updateImportedRun(run, changes, pkg) {
     found: changes.found ?? run.found ?? {},
     decisions: changes.decisions ?? run.decisions ?? {},
     siege: changes.siege ?? run.siege ?? { minutes: 0, ultimatum: null, hostage: null },
+    // Token positions per battle board, and what the players' screen is showing.
+    boards: changes.boards ?? run.boards ?? {},
+    shown: changes.shown ?? run.shown ?? null,
+    // The DM's own notes per named character.
+    npcNotes: changes.npcNotes ?? run.npcNotes ?? {},
+    // Whether fights use enemy numbers adjusted to this party's size.
+    scaled: changes.scaled ?? run.scaled ?? false,
   }
+}
+
+// Moves a saved session into or out of the archive. Archived sessions keep all their progress;
+// they are only listed separately so the saved-sessions list stays short.
+export function setArchived(runs, id, archived) {
+  return runs.map((run) => run.id === id ? { ...run, archived: Boolean(archived) } : run)
+}
+
+// Splits saved sessions into the ones shown first and the archived ones.
+export function splitArchived(runs) {
+  return { current: runs.filter((run) => !run.archived), archived: runs.filter((run) => run.archived) }
 }
 
 // Marks a clue or reward of a scene as handed out (or not). `key` is e.g.

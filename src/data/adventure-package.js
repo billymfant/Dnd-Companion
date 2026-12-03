@@ -6,6 +6,8 @@ export const npc = (id, name, role, wants, personality, reward, interactions) =>
 export const enemy = (name, count, hp, ac, initiativeModifier, tactics, approaches, loot = 'No individual treasure is listed.') =>
   ({ name, count, hp, ac, initiativeModifier, tactics, approaches, loot })
 export const fight = (name, tactics, ...roster) => ({ name, tactics, roster })
+// A fight the story starts, not the players: it opens by itself the first time the scene is entered.
+export const ambush = (name, tactics, ...roster) => ({ name, tactics, roster, ambush: true })
 
 export function adventure(meta, groups) {
   const chapters = []

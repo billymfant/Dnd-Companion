@@ -4,7 +4,7 @@ import { CombatTracker, DiceTray } from './TableTools.jsx'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  title, sceneTitle, tool, onTool, party, combat, onCombat, notes, onNotes, locations, map, siege, children,
+  title, sceneTitle, tool, onTool, party, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
 }) {
   const id = useId()
   const heading = useRef(null)
@@ -19,13 +19,16 @@ export default function SessionWorkspace({
   const tools = [
     ['scene', 'Scene'], ['locations', 'Locations'], ...(map ? [['map', 'Map']] : []),
     ...(siege ? [['siege', 'Siege']] : []),
-    ['combat', combat ? `Combat · R${combat.round}` : 'Combat'], ['dice', 'Dice'], ['rules', 'Rules'], ['notes', 'Notes'],
+    ...(people ? [['people', 'People']] : []),
+    ['combat', `${board ? 'Board & combat' : 'Combat'}${combat ? ` · R${combat.round}` : ''}`], ['dice', 'Dice'], ['rules', 'Rules'], ['notes', 'Notes'],
   ]
   const otherPanels = {
     locations,
     map,
+    people,
     siege,
-    combat: <CombatTracker combat={combat} onCombat={onCombat} party={party} />,
+    // One screen for a fight: the board on top, turn order and hit points under it.
+    combat: <div className="grid gap-3">{board}<CombatTracker combat={combat} onCombat={onCombat} party={party} /></div>,
     dice: <DiceTray />,
     rules: <DMActionReference embedded />,
     notes: <label className="grid gap-2">Session notes
@@ -45,7 +48,7 @@ export default function SessionWorkspace({
         {label}
       </button>)}
     </div>
-    <div className="dm-live-columns" data-tool={tool}>
+    <div className="dm-live-columns" data-tool={tool} data-board={board ? '' : undefined}>
       <div id={`${id}-scene`} className="dm-live-scene">{children}</div>
       <aside className="dm-live-tools" aria-label="Open session tool" hidden={tool === 'scene'}>
         <button type="button" className="dm-control dm-back-scene" onClick={() => onTool('scene')}>← Back to scene</button>

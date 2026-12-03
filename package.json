@@ -4,7 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "node scripts/build-art-manifest.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/build-art-manifest.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test scripts/test-realms.mjs scripts/test-character-images.mjs scripts/test-preview-login.mjs scripts/test-guided-adventure.mjs scripts/test-preview-live-ai.mjs scripts/test-greywake.mjs scripts/test-dm-helper.mjs scripts/test-dm-campaigns.mjs scripts/test-dm-table.mjs scripts/test-local-campaigns.mjs scripts/test-academy-data.mjs scripts/test-companion-premades.mjs scripts/test-companion-library.mjs && node scripts/test-character.mjs && node scripts/test-realm-db.mjs && node scripts/test-spirit-service.mjs && node scripts/test-rules.mjs && node scripts/test-rules-levelup.mjs && node scripts/test-education.mjs",

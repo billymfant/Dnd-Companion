@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getCampaign, askHelper } from './api.js'
-import { startCombat } from './combat.js'
+import { baselineParty, scaleRoster, startCombat } from './combat.js'
 import { toggleFound } from './runs.js'
 import SessionWorkspace from './SessionWorkspace.jsx'
 import AdventureMap from './AdventureMap.jsx'
 import { WinterClock, WinterMap } from './WinterSiege.jsx'
+import Board from './Board.jsx'
+import People from './People.jsx'
+import { setUpFight } from './board.js'
+import { findArt, useCampaignArt } from './campaign-art.js'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
 const field = 'rounded border border-panel-2 bg-ink px-3 py-2 text-parchment'
@@ -142,7 +146,8 @@ function AskHelper({ campaignId, sceneId, run }) {
   </section>
 }
 
-function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local }) {
+function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, onTool }) {
+  const baseline = baselineParty(pkg.party_size)
   const chapter = pkg.chapters.find((c) => c.id === scene.chapterId)
   const here = pkg.npcs.filter((npc) => scene.npcIds.includes(npc.id))
   const order = pkg.scenes.map((s) => s.id)
@@ -153,6 +158,21 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local }) {
       <p className="text-sm text-muted">{[chapter?.title, KIND[scene.kind], pages(scene.page_start, scene.page_end)].filter(Boolean).join(' · ')}</p>
       {scene.summary && <p>{scene.summary}</p>}
     </header>
+    {(art.picture || art.board) && <section className="grid gap-2" aria-label="Scene picture and players’ screen">
+      {art.picture && <img className="dm-scene-art" src={art.picture} alt={`Illustration of ${scene.title}`} loading="lazy" />}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && !run.shown.board && !run.shown.npcId}
+          onClick={() => onChange({ shown: { sceneId: scene.id, board: false } })}>Show picture to players</button>
+        {art.board && <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && Boolean(run.shown.board)}
+          onClick={() => onChange({ shown: { sceneId: scene.id, board: true } })}>Show board to players</button>}
+        {art.board && <button type="button" className="dm-control" onClick={() => onTool('combat')}>Open board</button>}
+        <Link className="sr-secondary" to={`/table/${run.id}`} target="_blank" rel="noopener noreferrer">Open players’ screen ↗</Link>
+      </div>
+      <p className="text-sm text-muted">{run.shown?.npcId ? `Players are seeing ${pkg.npcs.find(({ id }) => id === run.shown.npcId)?.name ?? 'a character'}.`
+        : run.shown?.sceneId === scene.id ? `Players are seeing this scene’s ${run.shown.board ? 'board' : 'picture'}.`
+        : run.shown ? `Players are still seeing “${pkg.scenes.find(({ id }) => id === run.shown.sceneId)?.title ?? 'an earlier scene'}”.`
+        : 'Players see nothing until you press a Show button.'}</p>
+    </section>}
     {scene.read_aloud && <section className="grid gap-1">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h4 className={heading}>Read aloud</h4>
@@ -168,19 +188,25 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local }) {
       <button type="button" className={button} onClick={onSiege}>Open siege clock</button>
     </div>}
     <Decisions choices={scene.decisions} scope={scene.id} run={run} onChange={onChange} scenes={pkg.scenes} />
-    {here.length > 0 && <section className="grid gap-2"><h4 className={heading}>Who is here</h4>
+    {here.length > 0 && <section className="grid gap-2"><div className="flex flex-wrap items-center justify-between gap-2"><h4 className={heading}>Who is here</h4>
+      <button type="button" className="dm-control" onClick={() => onTool('people')}>Open People</button></div>
       <div className="grid gap-2 md:grid-cols-2">{here.map((npc) => <Npc key={npc.id} npc={npc}>
         <Decisions choices={npc.interactions?.filter((choice) => !choice.sceneIds || choice.sceneIds.includes(scene.id))}
           scope={npc.id} run={run} onChange={onChange} scenes={pkg.scenes} />
       </Npc>)}</div></section>}
     {scene.encounters.length > 0 && <section className="grid gap-2"><h4 className={heading}>Encounters</h4>
+      {run.party.length !== baseline && scene.encounters.some((enc) => enc.roster?.some((c) => c.count > 1)) &&
+        <label className="flex min-h-11 items-start gap-3 rounded border border-panel-2 p-3">
+          <input className="mt-1 h-5 w-5 shrink-0" type="checkbox" checked={Boolean(run.scaled)} onChange={(event) => onChange({ scaled: event.target.checked })} />
+          <span>Adjust enemy numbers to my table. <span className="text-sm text-muted">This adventure is written for about {baseline} characters and you have {run.party.length}. Groups grow or shrink to match; a lone creature stays alone. Applies to every fight in this session.</span></span>
+        </label>}
       {scene.encounters.map((enc, i) => <div key={i} className="grid gap-1 rounded border border-panel-2 p-3">
-        <strong>{enc.name}{enc.page > 0 && <span className="font-normal text-muted"> · p. {enc.page}</span>}</strong>
+        <strong>{enc.ambush && <span className="text-gold">Ambush · </span>}{enc.name}{enc.page > 0 && <span className="font-normal text-muted"> · p. {enc.page}</span>}</strong>
         {enc.creatures && <span><em>Creatures:</em> {enc.creatures}</span>}
         {enc.difficulty && <span><em>How dangerous:</em> {enc.difficulty}</span>}
         {enc.tactics && <span><em>How they act:</em> {enc.tactics}</span>}
-        {enc.roster?.map((creature) => <details key={creature.name} className="rounded border border-panel-2 p-2">
-          <summary className="cursor-pointer">{creature.count} × {creature.name}{creature.hp != null && ` · ${creature.hp} HP`}{creature.ac != null && ` · AC ${creature.ac}`}</summary>
+        {(run.scaled ? scaleRoster(enc.roster, run.party.length, baseline) : enc.roster)?.map((creature, c) => <details key={creature.name} className="rounded border border-panel-2 p-2">
+          <summary className="cursor-pointer">{creature.count} × {creature.name}{creature.count !== enc.roster[c].count && <span className="text-muted"> (the adventure says {enc.roster[c].count})</span>}{creature.hp != null && ` · ${creature.hp} HP`}{creature.ac != null && ` · AC ${creature.ac}`}</summary>
           <div className="grid gap-2 pt-2">
             {creature.approaches && <p><strong>What players can try:</strong> {creature.approaches}</p>}
             {creature.tactics && <p><strong>In combat:</strong> {creature.tactics}</p>}
@@ -190,7 +216,7 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local }) {
           </div>
         </details>)}
         <div><button type="button" className={button} disabled={Boolean(run.combat)}
-          onClick={() => onStartCombat(startCombat({ party: run.party, creatures: enc.creatures, roster: enc.roster }))}>
+          onClick={() => onStartCombat(enc)}>
           {run.combat ? 'A fight is already running' : 'Run this fight'}</button></div>
       </div>)}</section>}
     {scene.checks.length > 0 && <section className="grid gap-2"><h4 className={heading}>Rolls to call for</h4>
@@ -231,6 +257,7 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
   const [showOverview, setShowOverview] = useState(!localPackage && run.visited.length <= 1 && !run.notes)
   const [tool, setTool] = useState('scene')
   const isWinter = localPackage?.id === 'winters-crest'
+  const artwork = useCampaignArt()
   const top = useRef(null)
 
   useEffect(() => {
@@ -246,9 +273,22 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
   if (!pkg) return <p role="status">Opening {run.campaignTitle}…</p>
 
   const scene = pkg.scenes.find((s) => s.id === run.sceneId) || pkg.scenes[0]
+  const art = findArt(artwork, pkg.id, scene.id)
+  // Loads one encounter against the party and, when the scene has a board, puts everyone on it.
+  const fightChanges = (written, sceneId) => {
+    const enc = run.scaled && written.roster?.length ? { ...written, roster: scaleRoster(written.roster, run.party.length, baselineParty(pkg.party_size)) } : written
+    const board = findArt(artwork, pkg.id, sceneId).board
+    return {
+      combat: startCombat({ party: run.party, creatures: enc.creatures, roster: enc.roster, name: enc.name }),
+      ...(board && enc.roster?.length ? { boards: { ...run.boards, [board.id]: setUpFight(run.boards?.[board.id], run.party, enc) } } : {}),
+    }
+  }
   const change = (changes) => {
-    onChange(changes, pkg)
-    if (changes.sceneId) { setShowOverview(false); setTool('scene'); top.current?.scrollIntoView({ block: 'start' }) }
+    // An ambush starts itself the first time the party walks into its scene.
+    const next = changes.sceneId && changes.sceneId !== run.sceneId && !run.combat && !run.visited.includes(changes.sceneId)
+      ? pkg.scenes.find((entry) => entry.id === changes.sceneId)?.encounters.find((enc) => enc.ambush) : null
+    onChange(next ? { ...changes, ...fightChanges(next, changes.sceneId) } : changes, pkg)
+    if (changes.sceneId) { setShowOverview(false); setTool(next ? 'combat' : 'scene'); top.current?.scrollIntoView({ block: 'start' }) }
   }
 
   return <div ref={top}>
@@ -258,6 +298,10 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
       map={isWinter ? <WinterMap key={scene.id} initialFloor={scene.floor} /> :
         localPackage && <AdventureMap key={scene.id} campaign={pkg} scene={scene} decisions={run.decisions}
           onNavigate={(sceneId) => change({ sceneId })} />}
+      board={!showOverview && art.board && <Board key={art.board.id} url={art.board.url} title={scene.title} party={run.party}
+        fights={scene.encounters} saved={run.boards?.[art.board.id]}
+        onChange={(next) => change({ boards: { ...run.boards, [art.board.id]: next } })} />}
+      people={!showOverview && pkg.npcs.length > 0 && <People pkg={pkg} scene={scene} run={run} art={artwork} onChange={change} />}
       siege={isWinter && <WinterClock value={run.siege} rescued={run.decisions?.['soft-safe']}
         onChange={(siege) => change({ siege })} onLastStand={() => change({ sceneId: 'last-stand' })} onDawn={() => change({ sceneId: 'dawn' })} />}
       locations={<nav className={panel} aria-label="Campaign scenes">
@@ -279,9 +323,9 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
       {showOverview
         ? <div className="grid gap-4"><Overview pkg={pkg} />{!localPackage && <AskHelper campaignId={pkg.id} sceneId="" run={run} />}
           <div><button className={button} onClick={() => change({ sceneId: scene.id })}>{run.visited.length > 1 ? `Back to ${scene.title}` : `Start at ${scene.title}`}</button></div></div>
-        : <Scene pkg={pkg} scene={scene} run={run} onChange={change} local={Boolean(localPackage)}
-          onSiege={isWinter ? () => setTool('siege') : undefined} onStartCombat={(combat) => {
-          change({ combat })
+        : <Scene pkg={pkg} scene={scene} run={run} onChange={change} local={Boolean(localPackage)} art={art} onTool={setTool}
+          onSiege={isWinter ? () => setTool('siege') : undefined} onStartCombat={(enc) => {
+          change(fightChanges(enc, scene.id))
           setTool('combat')
         }} />}
     </SessionWorkspace>

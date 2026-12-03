@@ -11,6 +11,34 @@ const sourceMaps = {
     [14, 'Undead dungeon', ['float']],
     [16, 'Labyrinth of the Rains', ['rains']],
   ],
+  'delian-tomb': [[6, 'The Delian Tomb · rooms A–C', ['tomb']]],
+  'crypts-of-kelemvor': [
+    [3, 'Crypts · floor 1', ['temple', 'upper-crypts']],
+    [9, 'Crypts · floors 2 and 3', ['lower-crypts']],
+  ],
+  'gribbits-detective-agency': [[9, 'The Fury of Holstmann · deck plan', ['act-3']]],
+  'tournament-of-tokens': [
+    [15, 'Tournament dungeon · rooms 1–9', ['first-rooms', 'trials', 'finale']],
+    [6, 'Handout · item selection list', ['item-selection']],
+    [17, 'Handout · Scrimore rules', ['brightbank']],
+  ],
+  'the-scroll-thief': [
+    [29, 'The Spillway', ['spillway', 'sewers']],
+    [30, 'The Dragon’s Swamp', ['swamp']],
+  ],
+  'tyranny-in-phlan': [
+    [39, 'The Docks', ['part-2', 'docks-escape', 'ixusaxa']],
+    [40, 'The Stojanow Gate', ['part-4']],
+  ],
+  'hoard-dragon-queen-encounters': [
+    [13, 'Greenest', ['ep1-greenest']],
+    [20, 'Raiders’ camp', ['ep2-camp', 'abandoned-camp']],
+    [28, 'Dragon hatchery caves', ['ep3-upper', 'ep3-deep']],
+  ],
+  'winters-splendor': [
+    [18, 'Cassalanter Villa', ['villa', 'gala']],
+    [22, 'Sigil of Asmodeus · answer key', ['assemble-sigil', 'unmarked-altar', 'city']],
+  ],
 }
 
 export default function AdventureMap({ campaign, scene, decisions, onNavigate }) {
