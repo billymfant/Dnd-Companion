@@ -29,6 +29,9 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
     return () => { active = false }
   }, [available, user?.id, runId])
 
+  const linkFailed = (failure) => /schema cache|could not find the function/i.test(failure.message)
+    ? 'Live sharing hasn’t been set up on this deployment.' : 'Could not update the live table. Try again.'
+
   async function change(action, view) {
     setPending(action)
     setError('')
@@ -36,18 +39,14 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
     try {
       const current = await manageLiveTable(runId, action, view)
       setRoom(current)
-      if (action === 'publish' && !current) setError('This link has expired. Start a new live table.')
       if (action === 'stop') setConfirmStop(false)
     } catch (failure) {
-      const detail = /schema cache|could not find the function/i.test(failure.message)
-      setError(detail ? 'Live sharing hasn’t been set up on this deployment.' : 'Could not update the live table. Try again.')
+      setError(linkFailed(failure))
     } finally { setPending('') }
   }
 
   const targets = publishTargets({ roomId, anonymous: Boolean(room) })
   const expired = 'This link has expired. Start a new live table.'
-  const linkFailed = (failure) => /schema cache|could not find the function/i.test(failure.message)
-    ? 'Live sharing hasn’t been set up on this deployment.' : 'Could not update the live table. Try again.'
 
   // Sends one view to every target; a failure on one never hides the other's success.
   async function publish(view) {
@@ -60,7 +59,7 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
       setRoom(current)
       if (!current) throw new Error(expired)
     }))
-    if (results.some(({ status }) => status === 'fulfilled')) setShownTitle(view.title)
+    if (roomId) setShownTitle(results[targets.indexOf('room')].status === 'fulfilled' ? view.title : '')
     setError(results.flatMap((result, index) => result.status === 'fulfilled' ? [] :
       [targets[index] === 'room' ? 'Could not update the table. Try again.' :
         result.reason.message === expired ? expired : linkFailed(result.reason)]).join(' '))
@@ -85,9 +84,9 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
       !user ? <Link className="sr-secondary justify-self-start" to="/account" state={{ from: '/dm-helper' }}>Sign in to share a live table</Link> :
       <>
         {targets.length > 0 && <>
-          <p className="text-sm text-muted">{targets.includes('room')
-            ? ((shownTitle || room?.title) ? `Players at your table are seeing ${shownTitle || room?.title}.` : 'Players at your table are waiting for you to share a location.')
-            : room.title ? `Players are seeing ${room.title}.` : 'Players are waiting for you to share a location.'}</p>
+          {targets.includes('room') ? <p className="text-sm text-muted">{shownTitle
+            ? `Players at your table are seeing ${shownTitle}.` : 'Players at your table see the last view you shared.'}</p>
+            : <p className="text-sm text-muted">{room.title ? `Players are seeing ${room.title}.` : 'Players are waiting for you to share a location.'}</p>}
           <div className="flex flex-wrap gap-2">
             {scene && <button type="button" className="dm-control" disabled={Boolean(pending) || confirmStop}
               onClick={() => publish(makeSharedView(scene))}>Show to players</button>}
@@ -101,6 +100,7 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
             {pending === 'start' ? 'Starting…' : 'Share live table'}
           </button>
         </div> : <>
+          {targets.includes('room') && <p className="text-sm text-muted">{room.title ? `Players are seeing ${room.title}.` : 'Players are waiting for you to share a location.'}</p>}
           <div className="flex flex-wrap gap-2">
             <button type="button" className="dm-control" onClick={copyLink}>Copy player link</button>
             <a className="dm-control" href={playerLink} target="_blank" rel="noopener noreferrer">Open player view ↗</a>

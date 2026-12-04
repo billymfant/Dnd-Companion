@@ -42,10 +42,18 @@ function CampaignRunner({ storageKey, signedIn }) {
   })
   const [params, setParams] = useSearchParams()
   const activeId = params.get('run')
-  const setActiveId = (id) => setParams(id ? { run: id } : {}, { replace: true })
+  const setActiveId = (id) => {
+    if (id) setStartError('')
+    setParams(id ? { run: id } : {}, { replace: true })
+  }
   const [party, setParty] = useState([])
   const [tables, setTables] = useState([])
-  const [table, setTable] = useState(null)
+  const [table, setTableState] = useState(null)
+  const tableRef = useRef(null)
+  const tableRequest = useRef(0)
+  const [tableLoading, setTableLoading] = useState(false)
+  const [tableError, setTableError] = useState('')
+  const setTable = (next) => { tableRef.current = next; setTableState(next) }
   const cloud = isSupabaseConfigured && !isLocalPreview && signedIn
   useEffect(() => {
     if (!cloud) return
@@ -161,20 +169,32 @@ function CampaignRunner({ storageKey, signedIn }) {
 
   async function chooseTable(roomId) {
     setStartError('')
-    const dropped = table?.heroIds ?? []
-    if (!roomId) {
-      setParty((current) => current.filter(({ id }) => !dropped.includes(id)))
-      setTable(null)
+    setTableError('')
+    const request = ++tableRequest.current
+    // Heroes to drop come from the table held when the result is applied, never from an earlier render.
+    const apply = (next, roomParty) => {
+      const dropped = tableRef.current?.heroIds ?? []
+      setParty((current) => {
+        const own = current.filter(({ id }) => !dropped.includes(id))
+        return roomParty ? mergeRoomParty(own, roomParty) : own
+      })
+      setTable(next)
       setAllowMismatch(false)
-      return
     }
+    if (!roomId) { apply(null); return }
+    setTableLoading(true)
     try {
       const room = await readTableRoom(roomId)
+      if (request !== tableRequest.current) return
       const roomParty = partyFromRoom(room)
-      setParty((current) => mergeRoomParty(current.filter(({ id }) => !dropped.includes(id)), roomParty))
-      setTable({ id: roomId, name: room.name, heroIds: roomParty.map(({ id }) => id) })
-      setAllowMismatch(false)
-    } catch (error) { setStartError(error.message) }
+      apply({ id: roomId, name: room.name, heroIds: roomParty.map(({ id }) => id) }, roomParty)
+    } catch {
+      if (request !== tableRequest.current) return
+      apply(null)
+      setTableError('Could not open that table. Try again.')
+    } finally {
+      if (request === tableRequest.current) setTableLoading(false)
+    }
   }
 
   // Connects a freshly created run to the chosen table; the run is kept either way.
@@ -184,7 +204,7 @@ function CampaignRunner({ storageKey, signedIn }) {
       await attachTableRoom(table.id, newRun.id, title, newRun.party)
       return { ...newRun, roomId: table.id }
     } catch (error) {
-      setStartError(`The session started, but the table could not be connected: ${error.message}`)
+      setTransferError(`The session started, but the table could not be connected: ${error.message}`)
       return newRun
     }
   }
@@ -192,6 +212,7 @@ function CampaignRunner({ storageKey, signedIn }) {
   async function begin() {
     if (starting || !party.length || !campaignId || (mismatch && !allowMismatch)) return
     setStartError('')
+    setTransferError('')
     if (chosen || localPackage) {
       setStarting(true)
       try {
@@ -205,10 +226,12 @@ function CampaignRunner({ storageKey, signedIn }) {
     }
     if (campaignId !== campaign.id) return
     setStarting(true)
-    const newRun = await withTable(startRun(party), campaign.title)
-    setStarting(false)
-    save([newRun, ...runs])
-    setActiveId(newRun.id)
+    try {
+      const newRun = await withTable(startRun(party), campaign.title)
+      save([newRun, ...runs])
+      setActiveId(newRun.id)
+    } catch (error) { setStartError(error.message) }
+    finally { setStarting(false) }
   }
 
   function changeRun(changes) {
@@ -332,10 +355,11 @@ function CampaignRunner({ storageKey, signedIn }) {
             <p className="text-sm text-muted">Saved characters bring a copy of their full sheet into this session.</p>
           </div>}
           {tables.length > 0 && <label className="grid max-w-lg gap-1">Play with my table
-            <select className={field} value={table?.id ?? ''} onChange={(event) => chooseTable(event.target.value)}>
+            <select className={field} value={table?.id ?? ''} disabled={tableLoading} onChange={(event) => chooseTable(event.target.value)}>
               <option value="">No table</option>
               {tables.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
             </select></label>}
+          {tableError && <p role="alert">{tableError}</p>}
           <ul className="grid gap-2">
             {party.map((hero) => <li key={hero.id} className="flex flex-wrap items-center gap-3">
               <span>{hero.name} · Level {hero.level} {hero.className}{hero.maxHp ? ` · ${hero.maxHp} HP` : ''}{hero.ac ? ` · AC ${hero.ac}` : ''}</span>
