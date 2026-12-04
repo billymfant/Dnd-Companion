@@ -12,12 +12,20 @@ to campaign. Design and plan, both approved by the owner on 2026-12-04:
 
 ## How to continue
 
-1. `git status` and `git log --oneline -10`. Work happens on the branch `table-rooms`. If it does
-   not exist yet, nothing has been built: start at Task 1 of the plan.
-2. Open the plan and continue at the first task whose steps are not ticked. Tick steps as you go.
-3. The owner chose the careful method: a fresh subagent builds each task and a fresh reviewer
-   checks it before the next task starts (superpowers `subagent-driven-development`).
-4. Run `npm test` and `npm run build` before calling any task done.
+Current state (2026-12-04): all seven tasks of the plan are built on the branch `table-rooms`,
+each reviewed before the next started. The branch is **not pushed** and not merged; the live site
+is unchanged. `npm test` and `npm run build` pass on it. `node scripts/e2e-dm-campaigns.mjs`
+stops at its scene-heading step, on `main` as well: the walk-through script is older than the
+current session screen and needs updating separately. The two `20261204*` migrations are not applied anywhere yet, so they may still be edited.
+
+What is left, all of it the owner's (see "What the owner still has to do" below):
+1. Apply the two migrations in the Supabase SQL Editor, in order (steps in `docs/HOSTING.md`,
+   section "Table rooms").
+2. Agree to publish: push `table-rooms` and merge it into `main`.
+3. The one quick check on the hosted app, then the walk-through with a second account.
+
+If you pick this up: `git status` and `git log --oneline -15` on `table-rooms`, then run
+`npm test` and `npm run build` before changing anything.
 
 ## Rules that are easy to break
 

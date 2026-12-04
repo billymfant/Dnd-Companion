@@ -41,7 +41,11 @@ only) · `@supabase/supabase-js` (optional, lazy-loaded).
 - `server/dm/` — local API mounted into Vite (`/api/dm/*`, loopback only): PDF store in
   `campaign-library/` (gitignored), two-pass breakdown, Claude client, schemas and prompts.
 - `src/dm/` — DM Helper UI and logic: campaign library, imported runs, dice, combat tracker, party
-  import from saved characters.
+  import from saved characters. Table rooms (needs Supabase): `rooms.js` (calls and pure helpers),
+  `useTableRoom.js` (the DM's room polling), `RoomPanel.jsx` (Party tab: invite, members, offers).
+  A run may carry `roomId`, the table room it plays with.
+- `src/pages/TableRoom.jsx` — the player side of a table room: `/tables`, `/tables/join#<token>`,
+  `/tables/:id` (lobby, my hero, table view).
 - `src/pages/` — `DMHelper`, `Companion` (+ `companion-library.js`), `Academy`, legacy pages.
 - `src/realm/` — home (`Landing.jsx`), shared header, guided builder, 2024 starter model
   (`model.js`, `character.js`), and the optional AI realm screens.

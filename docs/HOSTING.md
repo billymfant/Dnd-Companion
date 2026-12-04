@@ -41,14 +41,49 @@ can see the current published view, so pass it only to the group. The shared
 view carries only player-facing content. Deployable scene art and boards can be
 shown. Local scanned maps and campaign notes remain on the DM side.
 
-## Shared campaign characters
+## Table rooms
 
-Apply `202612030002_campaign_characters.sql` before deploying this feature.
-Sign in on Netlify and open a DM Helper session. Its **Party** tab creates a
-campaign copy of each full character sheet. Use **Create claim link** for each
-player, who signs in and claims the sheet under **My Campaign Characters**.
-The links are single-use and expire after seven days. The DM and the assigned
-player can edit the same copy. The read-only table link is separate.
+A table room is your group of friends. Players join it once with an invite link and keep their
+hero from one campaign to the next.
+
+### Before publishing this version (once)
+Do this **before** the new version goes live on Netlify.
+1. Open your project on https://supabase.com and choose **SQL Editor**.
+2. Open `supabase/migrations/202612040001_table_rooms.sql` from the project folder, copy all of it
+   into the editor and press **Run**.
+3. Supabase warns about a **destructive operation**, because the file contains `drop`. This is
+   expected: it removes only the old shared-character functions and two unused columns. Your
+   characters stay. Confirm and run.
+4. Do the same with `supabase/migrations/202612040002_table_room_play.sql`. It shows the same
+   warning, for the same reason.
+5. Always run the two files in this order. Each file either applies completely or not at all; if
+   one shows an error, nothing from that file was changed, and you can send the error message.
+6. Publish the new version.
+7. Check it once: sign in on the hosted app, open a session, go to the **Party** tab and press
+   **Create a table room**. If the invite link appears, everything is in place.
+
+### For the Dungeon Master
+1. Sign in on the hosted app and open a session.
+2. In the **Party** tab, press **Create a table room**.
+3. Send the invite link to your players, or let them scan the QR code.
+4. When everyone has a hero, press **Start play**.
+
+### For the players
+1. Open the link from the DM (or scan the QR code).
+2. Sign in, or create an account.
+3. Press **Join table**.
+4. In the lobby, press **Take** next to a hero. A player can also offer one of their own saved
+   characters instead; the DM accepts it.
+
+### The next campaign
+1. On the **Run a game** page choose **Start a game**.
+2. Under **Play with my table**, pick your table. The same players and heroes come along.
+
+### Limits
+- A DM can run up to 20 tables.
+- A table holds up to 12 players and up to 50 heroes.
+- An invite link lasts 7 days. **Replace link** makes a new one; the old link stops working at once.
+- The old per-character claim links no longer work. Send your players the table link instead.
 
 The DM can award the character’s next level. The player records the approved
 choices on the sheet using their class rules. The form supports levels through
