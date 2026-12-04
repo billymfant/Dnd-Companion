@@ -6,7 +6,8 @@ import { readTableRoom, roomRows, roomSyncEnabled } from './rooms.js'
 
 const POLL_MS = 2500
 const SYNC_ERROR = 'Could not reach the table. Retrying…'
-const isMissing = (failure) => /unavailable/i.test(String(failure?.message ?? ''))
+// Only the server's own "no such table for you" answer; a lost sign-in reads as a sync error.
+const isMissing = (failure) => String(failure?.message ?? '').trim() === 'Table unavailable.'
 
 // Polls the run's table room while the DM is signed in and the cloud is on. Nothing runs otherwise.
 export default function useTableRoom({ roomId, runId, onSync }) {
@@ -18,6 +19,7 @@ export default function useTableRoom({ roomId, runId, onSync }) {
   const current = useRef([])
   const queue = useRef(Promise.resolve())
   const writes = useRef(0)
+  const generation = useRef(0)
   const latest = useRef({ onSync, runId, roomId })
   latest.current = { onSync, runId, roomId }
 
@@ -39,35 +41,41 @@ export default function useTableRoom({ roomId, runId, onSync }) {
     if (!enabled) return
     let active = true
     let timer
+    // Keeps polling even when the table reads as missing, so the panel recovers by itself.
     async function refresh() {
-      let stop = false
       try {
         if (writes.current === 0) {
+          const started = generation.current
           const next = await readTableRoom(roomId)
-          if (active && writes.current === 0) {
+          // A write that started (and maybe finished) during this read makes the response stale.
+          if (active && writes.current === 0 && generation.current === started) {
             receive(next)
             setMissing(false)
             setError('')
           }
         }
       } catch (failure) {
-        if (!active) return
-        if (isMissing(failure)) {
-          stop = true
-          setMissing(true)
-          setRoom(null)
-          current.current = []
-        } else setError(SYNC_ERROR)
+        if (active) fail(failure)
       } finally {
-        if (active && !stop) timer = window.setTimeout(refresh, POLL_MS)
+        if (active) timer = window.setTimeout(refresh, POLL_MS)
       }
     }
     refresh()
     return () => { active = false; window.clearTimeout(timer) }
   }, [enabled, roomId, runId])
 
+  function fail(failure) {
+    if (isMissing(failure)) {
+      setMissing(true)
+      setRoom(null)
+      setError('')
+      current.current = []
+    } else setError(SYNC_ERROR)
+  }
+
   function changeHero(heroId, update) {
     if (!enabled || !current.current.some(({ hero_id }) => hero_id === heroId)) return
+    generation.current++
     writes.current++
     queue.current = queue.current.then(async () => {
       const row = current.current.find(({ hero_id }) => hero_id === heroId)
@@ -88,6 +96,7 @@ export default function useTableRoom({ roomId, runId, onSync }) {
 
   // Runs one RPC, then reads the room again so the panel shows the result at once.
   async function act(fn) {
+    generation.current++
     writes.current++
     try {
       const result = await fn()
@@ -105,8 +114,7 @@ export default function useTableRoom({ roomId, runId, onSync }) {
       setError('')
       return next
     } catch (failure) {
-      if (isMissing(failure)) { setMissing(true); setRoom(null); current.current = [] }
-      else setError(SYNC_ERROR)
+      fail(failure)
       return null
     }
   }

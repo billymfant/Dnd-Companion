@@ -68,6 +68,8 @@ const seen = (await db.query('select read_table_room($1) as r', [room])).rows[0]
 assert.equal(seen.role, 'player'); assert.equal(seen.invite, undefined); assert.equal(seen.runId, undefined)
 
 // Outsiders and bad tokens
+await as('authenticated', '')
+await fail('select read_table_room($1)', [room], /sign in/i)
 await as('authenticated', stranger)
 await fail('select read_table_room($1)', [room], /unavailable/i)
 await fail('select attach_table_room($1,$2,$3,$4)', [room, R3, 'x', '[]'], /unavailable/i)

@@ -191,8 +191,11 @@ declare
   room public.table_rooms%rowtype;
   is_owner boolean;
 begin
+  if caller is null then
+    raise exception 'Sign in to open this table.';
+  end if;
   select * into room from public.table_rooms where id = p_room;
-  if caller is null or not found then
+  if not found then
     raise exception 'Table unavailable.';
   end if;
   is_owner := room.owner_id = caller;

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DeleteControl from '../components/DeleteControl.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
@@ -23,10 +23,15 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [disconnecting, setDisconnecting] = useState(false)
+  const inFlight = useRef(false)
   const busy = Boolean(pending)
   if (!isSupabaseConfigured || isLocalPreview) return null
 
+  // One action at a time, so a fast second click (a second delete, say) is never sent.
   async function run(key, fn, after) {
+    if (inFlight.current) return false
+    inFlight.current = true
     setPending(key)
     setError('')
     setNotice('')
@@ -37,7 +42,10 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
     } catch (failure) {
       setError(plain(failure, 'Could not update the table. Try again.'))
       return false
-    } finally { setPending('') }
+    } finally {
+      inFlight.current = false
+      setPending('')
+    }
   }
 
   const room = shared.room
@@ -57,7 +65,16 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
   </form>
   else if (shared.missing) body = <>
     <p>This table no longer exists.</p>
-    <button type="button" className="dm-control justify-self-start" onClick={() => onRoom(null)}>Disconnect this session</button>
+    {!disconnecting ? <button type="button" className="dm-control justify-self-start"
+      onClick={() => setDisconnecting(true)}>Disconnect this session</button> :
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Disconnect this session?">
+        <p>This session will stop syncing with that table. The table and its heroes are not deleted.</p>
+        <button type="button" className="dm-control" onClick={() => {
+          setDisconnecting(false)
+          onRoom(null)
+        }}>Disconnect</button>
+        <button type="button" className="dm-control" onClick={() => setDisconnecting(false)}>Keep trying</button>
+      </div>}
   </>
   else if (!room) body = <p role="status">Opening the table…</p>
   else if (room.runId !== runId) body = <>
@@ -82,7 +99,7 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
         Players can see each other's sheets
       </label>
     </div>
-    <DeleteControl name={room.name} buttonClass="dm-control" className="flex flex-wrap items-center gap-2"
+    <DeleteControl name={room.name} label="Delete this table" buttonClass="dm-control" className="flex flex-wrap items-center gap-2"
       description="Players lose access to this table and its heroes. Your session stays on this device."
       onDelete={() => run('delete', () => manageTableRoom(roomId, 'delete'), () => onRoom(null))} />
   </>
