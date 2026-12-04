@@ -5,7 +5,7 @@ import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { field } from './PartyPanel.jsx'
 import { RoomInvite, RoomMembers, RoomOffers } from './RoomPanelParts.jsx'
-import { attachTableRoom, createTableRoom, manageTableRoom, plainError } from './rooms.js'
+import { attachTableRoom, createTableRoom, listTableRooms, manageTableRoom, plainError, tablesForRun } from './rooms.js'
 
 const box = 'grid gap-3 rounded-lg border border-panel-2 bg-panel p-3'
 
@@ -23,10 +23,22 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [disconnecting, setDisconnecting] = useState(false)
+  const [tables, setTables] = useState(null)
+  const [choice, setChoice] = useState('')
   const inFlight = useRef(false)
   const busy = Boolean(pending)
   // A table that reads again clears a half-made disconnect choice.
   useEffect(() => { if (!shared.missing) setDisconnecting(false) }, [shared.missing])
+  // Without a table, look once for the DM's tables: this session may already have one (an upgrade,
+  // a failed connect at start, a disconnect), or the DM may want to bring an existing table.
+  const looking = isSupabaseConfigured && !isLocalPreview && ready && Boolean(user) && !roomId
+  useEffect(() => {
+    setTables(null)
+    if (!looking) return undefined
+    let active = true
+    listTableRooms().then((list) => { if (active) setTables(list) }, () => { /* A failed list shows nothing extra. */ })
+    return () => { active = false }
+  }, [looking, user?.id, runId])
   if (!isSupabaseConfigured || isLocalPreview) return null
 
   // One action at a time, so a fast second click (a second delete, say) is never sent.
@@ -50,22 +62,46 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
   }
 
   const room = shared.room
+  const { connected, choices } = tablesForRun(tables, runId)
+  const picked = choices.some(({ id }) => id === choice) ? choice : choices[0]?.id
   let body
   if (!ready) body = <p role="status">Checking your sign-in…</p>
   else if (!user) body = <Link className="sr-secondary justify-self-start" to="/account" state={{ from: '/dm-helper' }}>Sign in to invite players</Link>
-  else if (!roomId) body = <form className="grid gap-2" onSubmit={(event) => {
-    event.preventDefault()
-    run('create', () => createTableRoom(name.trim() || title, runId, title, party), (id) => onRoom(id))
-  }}>
-    <label className="grid gap-1 text-sm">Table name
-      <input className={field} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
-    </label>
-    <button type="submit" className="dm-control justify-self-start" disabled={busy}>
-      {pending === 'create' ? 'Creating…' : 'Create a table room'}
-    </button>
-  </form>
+  else if (!roomId && connected) body = <div className="grid gap-2">
+    <p>This session already has a table: {connected.name}.</p>
+    <button type="button" className="dm-control justify-self-start" onClick={() => onRoom(connected.id)}>Connect</button>
+  </div>
+  else if (!roomId) body = <>
+    <form className="grid gap-2" onSubmit={(event) => {
+      event.preventDefault()
+      run('create', () => createTableRoom(name.trim() || title, runId, title, party), (id) => onRoom(id))
+    }}>
+      <label className="grid gap-1 text-sm">Table name
+        <input className={field} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+      </label>
+      <button type="submit" className="dm-control justify-self-start" disabled={busy}>
+        {pending === 'create' ? 'Creating…' : 'Create a table room'}
+      </button>
+    </form>
+    {choices.length > 0 && <form className="grid gap-2" onSubmit={(event) => {
+      event.preventDefault()
+      const id = picked
+      run('connect', () => attachTableRoom(id, runId, title, party), () => onRoom(id))
+    }}>
+      <label className="grid gap-1 text-sm">Use an existing table
+        <select className={field} value={picked} disabled={busy} onChange={(event) => setChoice(event.target.value)}>
+          {choices.map((table) => <option key={table.id} value={table.id}>
+            {table.campaignTitle ? `${table.name} · ${table.campaignTitle}` : table.name}</option>)}
+        </select>
+      </label>
+      <p className="text-sm text-muted">Its players stay. The table follows this session from now on.</p>
+      <button type="submit" className="dm-control justify-self-start" disabled={busy}>
+        {pending === 'connect' ? 'Connecting…' : 'Connect'}
+      </button>
+    </form>}
+  </>
   else if (shared.missing) body = <>
-    <p role="status">This table no longer exists.</p>
+    <p role="status">This table belongs to another account or was deleted.</p>
     {!disconnecting ? <button type="button" className="dm-control justify-self-start"
       onClick={() => setDisconnecting(true)}>Disconnect this session</button> :
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Disconnect this session?">

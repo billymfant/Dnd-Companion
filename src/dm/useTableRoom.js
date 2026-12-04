@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import { saveCampaignCharacter } from './campaign-characters.js'
-import { plainError, readFailure, readTableRoom, roomRows, roomSyncEnabled } from './rooms.js'
+import { plainError, readableRoom, readFailure, readTableRoom, roomLinkState, roomRows, roomSyncEnabled } from './rooms.js'
 
 const POLL_MS = 2500
 const SYNC_ERROR = 'Could not reach the table. Retrying…'
@@ -25,7 +25,8 @@ export default function useTableRoom({ roomId, runId, onSync }) {
 
   const rowsOf = (next) => next?.runId === latest.current.runId ? roomRows(next) : []
 
-  function receive(next, sync = true) {
+  function receive(read, sync = true) {
+    const next = readableRoom(read)
     const rows = rowsOf(next)
     const changed = rows.filter((row) => row.revision !== current.current.find(({ id }) => id === row.id)?.revision)
     current.current = rows
@@ -89,7 +90,7 @@ export default function useTableRoom({ roomId, runId, onSync }) {
       try {
         const fresh = await readTableRoom(latest.current.roomId)
         receive(fresh, false)
-        latest.current.onSync(rowsOf(fresh))
+        latest.current.onSync(rowsOf(readableRoom(fresh)))
       } catch { /* The next poll will retry. */ }
     }).finally(() => { writes.current-- })
   }
@@ -119,7 +120,8 @@ export default function useTableRoom({ roomId, runId, onSync }) {
     }
   }
 
-  if (!enabled) return { enabled: false, room: null, rows: [], error: '', missing: false, act, changeHero, refresh }
+  if (!enabled) return { enabled: false, room: null, rows: [], error: '', missing: false, link: roomLinkState({ roomId, runId, enabled }), act, changeHero, refresh }
   const shownRoom = missing ? null : room
-  return { enabled, room: shownRoom, rows: rowsOf(shownRoom), error, missing, act, changeHero, refresh }
+  return { enabled, room: shownRoom, rows: rowsOf(shownRoom), error, missing,
+    link: roomLinkState({ roomId, runId, room: shownRoom, missing, enabled }), act, changeHero, refresh }
 }

@@ -8,12 +8,14 @@ import { updatePartyState } from './party.js'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  runId, roomId, onRoom, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
+  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
 }) {
   const id = useId()
   const heading = useRef(null)
   const previous = useRef({ tool, sceneTitle })
   const shared = useTableRoom({ roomId, runId, onSync: onPartySync })
+  // Tells the live link above whether the table is playing this session, so it never publishes to one that moved on.
+  useEffect(() => { onRoomLink?.(shared.link) }, [onRoomLink, shared.link])
 
   function syncVitals(changes) {
     if (!shared.rows.length) return

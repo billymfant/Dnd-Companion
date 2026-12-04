@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Board from '../dm/Board.jsx'
-import { lobbyState, manageRoomHero, offerRoomHero, plainError } from '../dm/rooms.js'
+import { lobbyState, manageRoomHero, offerRoomHero, plainError, UNREADABLE_SHEET } from '../dm/rooms.js'
 import { makeSharedView } from '../dm/table-sharing.js'
 import { readLibrary } from './companion-library.js'
 
@@ -35,7 +35,7 @@ export function Lobby({ room, onChanged, onLeave }) {
       {heroes.length === 0 ? <p className="text-muted">No heroes at this table yet.</p> :
         <ul className="cl-list">{heroes.map((hero) => <li className="cl-card space-y-2" key={hero.id}>
           <h3 className="text-xl">{hero.name}</h3>
-          <p>{hero.className} · Level {hero.level}</p>
+          <p>{hero.unreadable ? UNREADABLE_SHEET : `${hero.className} · Level ${hero.level}`}</p>
           <p className="text-muted">{hero.holder ? `Held by ${holderName(hero.holder)}` : 'Free'}</p>
           <div className="flex flex-wrap gap-2">
             {player && !hero.holder && state.canTake && <button type="button" className="dm-control" disabled={Boolean(pending)}

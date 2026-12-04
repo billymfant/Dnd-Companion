@@ -5,9 +5,13 @@ import { applyCampaignSheets } from '../src/dm/campaign-characters.js'
 import { startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { startRun, updateRun } from '../src/data/high-forest.js'
 import {
-  forgetInvite, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, plainError,
-  readFailure, rememberInvite, returnPathAllowed, roomRows, roomSyncEnabled,
+  forgetInvite, inviteExpired, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, plainError,
+  readableRoom, readFailure, rememberInvite, returnPathAllowed, roomLinkState, roomRows, roomSyncEnabled, safeRoomSheet,
+  tablesForRun,
 } from '../src/dm/rooms.js'
+import { restoreImportedRuns } from '../src/dm/runs.js'
+import { restoreRuns } from '../src/data/high-forest.js'
+import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
 import { publishTargets } from '../src/dm/table-sharing.js'
 
 const sheet = (name) => {
@@ -94,10 +98,98 @@ test('choosing a table puts its heroes first and keeps extra heroes once', () =>
   assert.deepEqual(mergeRoomParty([], room).map((h) => h.id), ['a', 'b'])
 })
 test('a view is published to the room, the anonymous link, or both', () => {
-  assert.deepEqual(publishTargets({ roomId: 'r', anonymous: true }), ['room', 'link'])
-  assert.deepEqual(publishTargets({ roomId: 'r', anonymous: false }), ['room'])
+  assert.deepEqual(publishTargets({ roomId: 'r', roomLive: true, anonymous: true }), ['room', 'link'])
+  assert.deepEqual(publishTargets({ roomId: 'r', roomLive: true, anonymous: false }), ['room'])
   assert.deepEqual(publishTargets({ roomId: null, anonymous: true }), ['link'])
   assert.deepEqual(publishTargets({ roomId: null, anonymous: false }), [])
+})
+test('a table that has moved on, is gone or is not read yet is not a publish target', () => {
+  assert.deepEqual(publishTargets({ roomId: 'r', roomLive: false, anonymous: true }), ['link'])
+  assert.deepEqual(publishTargets({ roomId: 'r', anonymous: false }), [])
+  const base = { roomId: 'r', runId: 'run', enabled: true, missing: false }
+  assert.equal(roomLinkState({ ...base, room: { runId: 'run' } }), 'live')
+  assert.equal(roomLinkState({ ...base, room: null }), 'checking')
+  assert.equal(roomLinkState({ ...base, room: { runId: 'other' } }), 'off')
+  assert.equal(roomLinkState({ ...base, room: null, missing: true }), 'off')
+  assert.equal(roomLinkState({ ...base, room: { runId: 'run' }, enabled: false }), 'off')
+  assert.equal(roomLinkState({ ...base, roomId: null, room: null }), 'none')
+})
+test('an invite is expired only once its date has passed', () => {
+  const now = Date.parse('2026-12-04T12:00:00Z')
+  assert.equal(inviteExpired({ expiresAt: '2026-12-04T11:59:59Z' }, now), true)
+  assert.equal(inviteExpired({ expiresAt: '2026-12-11T12:00:00Z' }, now), false)
+  assert.equal(inviteExpired({ expiresAt: '2026-12-04T12:00:00Z' }, now), true)
+  assert.equal(inviteExpired(null, now), false)
+  assert.equal(inviteExpired({ expiresAt: 'soon' }, now), false)
+  assert.equal(typeof inviteExpired({ expiresAt: '2000-01-01T00:00:00Z' }), 'boolean')
+})
+test('a session finds the table it already has, or offers my other tables', () => {
+  const rooms = [{ id: 'p', role: 'player', runId: null }, { id: 'a', role: 'dm', runId: 'run-1', name: 'A' },
+    { id: 'b', role: 'dm', runId: 'run-2', name: 'B' }]
+  assert.deepEqual(tablesForRun(rooms, 'run-1'), { connected: rooms[1], choices: [rooms[1], rooms[2]] })
+  assert.deepEqual(tablesForRun(rooms, 'run-9'), { connected: null, choices: [rooms[1], rooms[2]] })
+  assert.deepEqual(tablesForRun(null, 'run-1'), { connected: null, choices: [] })
+  assert.deepEqual(tablesForRun([{ id: 'p', role: 'player', runId: null }], null), { connected: null, choices: [] })
+})
+test('a shared sheet is cleaned before it is shown, and a broken one is refused without throwing', () => {
+  const good = sheet('Asha')
+  assert.equal(safeRoomSheet(good).identity.name, 'Asha')
+  for (const bad of [null, 'x', [], {}, { identity: 'x' }, { ...good, identity: { name: '' } }, { ...good, hp: 'x' }, { level: 1 }])
+    assert.equal(safeRoomSheet(bad), null, JSON.stringify(bad)?.slice(0, 60))
+  assert.deepEqual(safeRoomSheet({ ...good, conditions: 'boom' }).conditions, [])
+  assert.deepEqual(safeRoomSheet({ ...good, conditions: ['Prone', 3, { a: 1 }] }).conditions, ['Prone'])
+  const pictured = (avatarUrl, bannerUrl) => safeRoomSheet({ ...good, identity: { ...good.identity, avatarUrl, bannerUrl } }).identity
+  assert.equal(pictured('http://tracker.example/p.gif').avatarUrl, undefined)
+  assert.equal(pictured('https://tracker.example/p.gif', '//tracker.example/b.gif').avatarUrl, undefined)
+  assert.equal(pictured(undefined, 'https://tracker.example/b.gif').bannerUrl, undefined)
+  assert.equal(pictured('javascript:alert(1)').avatarUrl, undefined)
+  assert.equal(pictured('data:image/png;base64,AAAA').avatarUrl, 'data:image/png;base64,AAAA')
+})
+test('malformed room heroes are skipped for syncing and listed by name only', () => {
+  const room = { runId: 'run', heroes: [
+    hero('a', 'Asha'),
+    { ...hero('b', 'Bryn'), sheet: { conditions: 'boom', hp: 'x', identity: { name: 'Bryn' } } },
+    { ...hero('c', 'Corin'), sheet: { level: 1 } },
+    { ...hero('d', 'Dain'), sheet: { ...sheet('Dain'), conditions: 'boom', identity: { ...sheet('Dain').identity, avatarUrl: 'http://tracker.example/p.gif' } } },
+  ] }
+  assert.doesNotThrow(() => roomRows(room))
+  const rows = roomRows(room)
+  assert.deepEqual(rows.map((r) => r.hero_id), ['a', 'd'])
+  assert.deepEqual(rows[1].sheet.conditions, [])
+  assert.equal(rows[1].sheet.identity.avatarUrl, undefined)
+  const party = partyFromRoom(room)
+  assert.deepEqual(party.map((h) => [h.id, h.conditions]), [['a', []], ['d', []]])
+  assert.deepEqual(mergeRoomParty([{ id: 'x' }], party).map((h) => h.id), ['a', 'd', 'x'])
+  const shown = readableRoom(room)
+  assert.deepEqual(shown.heroes.map((h) => [h.name, Boolean(h.sheet), Boolean(h.unreadable)]),
+    [['Asha', true, false], ['Bryn', false, true], ['Corin', false, true], ['Dain', true, false]])
+  assert.deepEqual(readableRoom({ heroes: 'x' }).heroes, [])
+  assert.equal(readableRoom(null), null)
+})
+test('campaign sheets with broken shapes never reach the party', () => {
+  const party = [{ id: 'a', name: 'Asha', conditions: ['Prone'] }]
+  const rows = [{ hero_id: 'a', sheet: { conditions: 'boom', identity: { name: 'Asha' } } }, { hero_id: 'z', sheet: { level: 1 } },
+    { hero_id: 'y', sheet: null }, { hero_id: 'w', sheet: { ...sheet('Wren'), identity: { ...sheet('Wren').identity, bannerUrl: 'http://x.test/b.png' } } }]
+  let next
+  assert.doesNotThrow(() => { next = applyCampaignSheets(party, rows) })
+  assert.equal(next[0], party[0], 'a bad update leaves the hero as it was')
+  assert.deepEqual(next.map((h) => h.id), ['a', 'w'])
+  assert.equal(next[1].sheet.identity.bannerUrl, undefined)
+})
+test('a session poisoned by an old malformed sheet opens again', () => {
+  const imported = JSON.stringify([{ id: 'r', campaignId: 'c', sceneId: 's', visited: ['s'], notes: '', party: [
+    { id: 'a', name: 'Asha', conditions: 'boom' }, { id: 'b', name: 'Bryn', conditions: ['Prone', 4] }, { id: 'c', name: 'Corin' }] }])
+  const [run] = restoreImportedRuns(imported)
+  assert.deepEqual(run.party.map((h) => h.conditions), [[], ['Prone'], undefined])
+  const forest = startRun([{ id: 'a', name: 'Asha' }])
+  const [restored] = restoreRuns(JSON.stringify([{ ...forest, party: [{ id: 'a', name: 'Asha', conditions: { x: 1 } }] }]))
+  assert.deepEqual(restored.party[0].conditions, [])
+})
+test('a restored session backup is a new session without a table', () => {
+  const forest = updateRun(startRun([{ id: 'a', name: 'Ana', level: 1 }]), { roomId: 'room-1' })
+  const restored = readSessionBackup(JSON.stringify(makeSessionBackup(forest))).run
+  assert.equal(restored.roomId, undefined)
+  assert.notEqual(restored.id, forest.id)
 })
 test('only known in-app paths are accepted as a sign-in return path', () => {
   const id = '11111111-1111-4111-8111-111111111111'

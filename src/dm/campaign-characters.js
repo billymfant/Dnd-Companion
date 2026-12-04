@@ -2,20 +2,40 @@ import { ABILITIES, abilityModifier, proficiencyBonus } from '../lib/dnd.js'
 import { CLASSES_BY_KEY } from '../data/srd/classes.js'
 import { validateSheet } from '../pages/companion-library.js'
 
+// Pictures shared at a table travel inside the sheet; a link to another site is dropped.
+const SHARED_IMAGE = /^data:image\//
+
+// A sheet shared through a table room, read or sent: a cleaned copy, or null when it is not a usable sheet.
+// Never throws, whatever arrives.
+export function safeRoomSheet(sheet) {
+  try {
+    const checked = validateSheet(sheet).sheet
+    if (!checked) return null
+    const identity = { ...checked.identity }
+    for (const key of ['avatarUrl', 'bannerUrl']) {
+      if (key in identity && !(typeof identity[key] === 'string' && (identity[key] === '' || SHARED_IMAGE.test(identity[key])))) delete identity[key]
+    }
+    return { ...checked, identity }
+  } catch { return null }
+}
+
 export function campaignSheetFromHero(hero) {
   if (!hero.sheet) return null
   const { sheet } = hero
-  const checked = validateSheet({
+  return safeRoomSheet({
     ...sheet,
     level: hero.level,
     ac: hero.ac ?? sheet.ac,
     hp: { ...sheet.hp, max: hero.maxHp ?? sheet.hp?.max, current: hero.hp ?? sheet.hp?.current },
     conditions: hero.conditions ?? sheet.conditions,
   })
-  return checked.sheet ?? null
 }
 
-export function applyCampaignSheets(party, rows) {
+export function applyCampaignSheets(party, input) {
+  const rows = (Array.isArray(input) ? input : []).flatMap((row) => {
+    const sheet = row && safeRoomSheet(row.sheet)
+    return sheet ? [{ ...row, sheet }] : []
+  })
   const index = new Map(rows.map((row) => [row.hero_id, row.sheet]))
   const fromSheet = (hero, sheet) => ({ ...hero, sheet, name: sheet.identity.name, className: sheet.class, level: sheet.level,
     hp: sheet.hp?.current ?? null, maxHp: sheet.hp?.max ?? null, ac: sheet.ac ?? null,
@@ -91,7 +111,7 @@ async function rpc(name, args) {
 }
 
 export function saveCampaignCharacter(row, next) {
-  const { sheet, error } = validateSheet(next)
+  const { error } = validateSheet(next)
   if (error) throw new Error(error)
-  return rpc('save_campaign_character', { p_id: row.id, p_revision: row.revision, p_sheet: sheet })
+  return rpc('save_campaign_character', { p_id: row.id, p_revision: row.revision, p_sheet: safeRoomSheet(next) })
 }

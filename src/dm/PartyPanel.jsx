@@ -5,6 +5,8 @@ import '../pages/companion-print.css'
 import { manageRoomHero } from './rooms.js'
 
 export const field = 'min-h-11 w-full rounded border border-panel-2 bg-ink px-2 py-1 text-parchment'
+// Conditions saved by an older, unchecked sheet may not be a list; they are read as words only.
+const conditionList = (value) => Array.isArray(value) ? value.filter((entry) => typeof entry === 'string') : []
 
 export default function PartyPanel({ party, onHeroUpdate, shared, roomId }) {
   const [openSheet, setOpenSheet] = useState(null)
@@ -17,13 +19,14 @@ export default function PartyPanel({ party, onHeroUpdate, shared, roomId }) {
       {party.map((hero) => {
         const { id, name, className, level, hp, maxHp, ac, sheet } = hero
         const identity = sheet?.identity
+        const conditions = conditionList(hero.conditions)
         return <article className="grid content-start gap-3 rounded-lg border border-panel-2 bg-panel p-4" key={id}>
           <header>
             <h4 className="text-lg text-gold">{name}</h4>
             <p className="text-sm text-muted">{[className, `Level ${level}`, identity?.subclass, identity?.race, identity?.background].filter(Boolean).join(' · ')}</p>
           </header>
           <p><strong>{hp ?? '—'}</strong> / {maxHp ?? '—'} HP <span className="ml-3"><strong>{ac ?? '—'}</strong> AC</span></p>
-          {hero.conditions?.length > 0 && <p className="text-sm">{hero.conditions.join(', ')}</p>}
+          {conditions.length > 0 && <p className="text-sm">{conditions.join(', ')}</p>}
           <form key={JSON.stringify([hp, maxHp, ac])} className="grid gap-2" onSubmit={(event) => {
             event.preventDefault()
             const values = new FormData(event.currentTarget)
@@ -48,7 +51,7 @@ export default function PartyPanel({ party, onHeroUpdate, shared, roomId }) {
     </div>
     {shown?.sheet && <CompanionSheetPages sheet={{ ...shown.sheet, ac: shown.ac,
       hp: { ...shown.sheet.hp, current: shown.hp, max: shown.maxHp },
-      conditions: shown.conditions ?? [],
+      conditions: conditionList(shown.conditions),
     }} />}
   </section>
 }

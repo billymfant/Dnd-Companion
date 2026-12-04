@@ -46,7 +46,8 @@ export function readSessionBackup(raw) {
   if (!builtIn(session.campaignId) && !validCampaign(data.campaignPackage, restored)) {
     throw new Error('The backup is missing a usable campaign breakdown.')
   }
-  const { packageSnapshot: _snapshot, ...run } = restored
+  // A restored copy is a new session; it is not connected to the original's table.
+  const { packageSnapshot: _snapshot, roomId: _room, ...run } = restored
   return { forest, run: { ...run, id: crypto.randomUUID(),
     ...(!builtIn(session.campaignId) && { packageSnapshot: data.campaignPackage }) } }
 }

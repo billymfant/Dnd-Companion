@@ -49,6 +49,12 @@ function playerFor(entry, party, combatants) {
     ? matches[0] : undefined
 }
 
+// A saved party whose conditions are not a list of words (an old malformed shared sheet) opens again.
+export function restorePartyConditions(party) {
+  return party.map((hero) => hero?.conditions === undefined || (Array.isArray(hero.conditions) && hero.conditions.every((entry) => typeof entry === 'string'))
+    ? hero : { ...hero, conditions: Array.isArray(hero.conditions) ? hero.conditions.filter((entry) => typeof entry === 'string') : [] })
+}
+
 export function updatePartyState(run, changes) {
   const { heroUpdate } = changes
   const updatesCombat = Object.hasOwn(changes, 'combat')

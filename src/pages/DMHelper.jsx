@@ -19,7 +19,7 @@ import { artSummary, useCampaignArt } from '../dm/campaign-art.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
-import { attachTableRoom, listTableRooms, mergeRoomParty, partyFromRoom, readTableRoom } from '../dm/rooms.js'
+import { attachTableRoom, listTableRooms, mergeRoomParty, partyFromRoom, plainError, readTableRoom } from '../dm/rooms.js'
 import { RealmHeader } from '../realm/components.jsx'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
@@ -204,7 +204,7 @@ function CampaignRunner({ storageKey, signedIn }) {
       await attachTableRoom(table.id, newRun.id, title, newRun.party)
       return { ...newRun, roomId: table.id }
     } catch (error) {
-      setTransferError(`The session started, but the table could not be connected: ${error.message}`)
+      setTransferError(`The session started, but the table could not be connected: ${plainError(error)}`)
       return newRun
     }
   }
@@ -409,6 +409,7 @@ function CampaignRunner({ storageKey, signedIn }) {
 
 function ForestRun({ run, scene, onChange }) {
   const [tool, setTool] = useState('scene')
+  const [roomLink, setRoomLink] = useState('none')
 
   function goTo(sceneId) {
     onChange({ sceneId })
@@ -417,8 +418,8 @@ function ForestRun({ run, scene, onChange }) {
 
   return <div className="grid gap-3">
     <LiveTableShare runId={run.id} scene={{ campaignTitle: campaign.title, title: scene.title,
-      readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} roomId={run.roomId ?? null} />
-    <SessionWorkspace runId={run.id} roomId={run.roomId ?? null} onRoom={(roomId) => onChange({ roomId })} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
+      readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} roomId={run.roomId ?? null} roomLink={roomLink} />
+    <SessionWorkspace runId={run.id} roomId={run.roomId ?? null} onRoom={(roomId) => onChange({ roomId })} onRoomLink={setRoomLink} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
     onPartySync={(campaignSheets) => onChange({ campaignSheets })}
     party={run.party} onHeroUpdate={(heroUpdate) => onChange({ heroUpdate })}
     combat={run.combat} onCombat={(combat) => onChange({ combat })}

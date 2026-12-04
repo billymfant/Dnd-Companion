@@ -17,7 +17,9 @@ export function makeSharedView({ campaignTitle, title, readAloud, picture, board
   } }
 }
 
-export const publishTargets = ({ roomId, anonymous }) => [...(roomId ? ['room'] : []), ...(anonymous ? ['link'] : [])]
+// The room is a target only while it is known to be playing this session.
+export const publishTargets = ({ roomId, roomLive = false, anonymous }) =>
+  [...(roomId && roomLive ? ['room'] : []), ...(anonymous ? ['link'] : [])]
 
 export function readSharedLink(hash) {
   const token = hash.slice(1)

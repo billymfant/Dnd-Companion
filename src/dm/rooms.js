@@ -1,7 +1,10 @@
 // Persistent table rooms: RPC wrappers plus the pure helpers the room screens use.
 // Loads the Supabase client lazily and touches no browser globals at module load.
-import { applyCampaignSheets, campaignSheetFromHero } from './campaign-characters.js'
+import { applyCampaignSheets, campaignSheetFromHero, safeRoomSheet } from './campaign-characters.js'
 import { readSharedLink } from './table-sharing.js'
+
+// Lives next to validateSheet's other campaign helpers; exported here for the room screens.
+export { safeRoomSheet }
 
 const INVITE_KEY = 'dnd-companion:pending-room-invite:v1'
 
@@ -32,13 +35,38 @@ export const manageTableRoom = (roomId, action, arg) =>
   rpc('manage_table_room', { p_room: roomId, p_action: action, ...(arg !== undefined && { p_arg: arg }) })
 export const manageRoomHero = (heroRowId, action, userId) =>
   rpc('manage_room_hero', { p_hero: heroRowId, p_action: action, ...(userId && { p_user: userId }) })
-export const offerRoomHero = (roomId, sheet) => rpc('offer_room_hero', { p_room: roomId, p_sheet: sheet })
-
-export function roomRows(room) {
-  return (room?.heroes ?? []).filter((hero) => hero.status === 'accepted' && hero.sheet)
-    .map((hero) => ({ id: hero.id, hero_id: hero.heroId, sheet: hero.sheet, revision: hero.revision,
-      level_awarded: hero.levelAwarded, claimed: hero.holder != null }))
+export async function offerRoomHero(roomId, sheet) {
+  const shared = safeRoomSheet(sheet)
+  if (!shared) throw new Error('That character cannot be offered.')
+  return rpc('offer_room_hero', { p_room: roomId, p_sheet: shared })
 }
+
+const heroesOf = (room) => Array.isArray(room?.heroes) ? room.heroes.filter((hero) => hero && typeof hero === 'object') : []
+
+// Only heroes whose sheet reads cleanly are synced into a session.
+export function roomRows(room) {
+  return heroesOf(room).flatMap((hero) => {
+    const sheet = hero.status === 'accepted' && hero.sheet ? safeRoomSheet(hero.sheet) : null
+    return sheet ? [{ id: hero.id, hero_id: hero.heroId, sheet, revision: hero.revision,
+      level_awarded: hero.levelAwarded, claimed: hero.holder != null }] : []
+  })
+}
+
+// A room as read from the server, with every shared sheet cleaned. A sheet that cannot be read is
+// dropped and the hero is marked, so lists show it by name only.
+export function readableRoom(room) {
+  if (!room || typeof room !== 'object') return room ?? null
+  return { ...room, members: Array.isArray(room.members) ? room.members : [],
+    heroes: heroesOf(room).map((hero) => {
+      const name = typeof hero.name === 'string' && hero.name ? hero.name : 'Unnamed character'
+      if (hero.sheet === undefined) return { ...hero, name }
+      const sheet = safeRoomSheet(hero.sheet)
+      if (sheet) return { ...hero, name, sheet }
+      const { sheet: _unreadable, ...rest } = hero
+      return { ...rest, name, unreadable: true }
+    }) }
+}
+export const UNREADABLE_SHEET = "This character's sheet could not be read."
 
 export const partyFromRoom = (room) => applyCampaignSheets([], roomRows(room))
 
@@ -63,6 +91,27 @@ export function lobbyState(room) {
 }
 
 export const inviteLink = (token, origin) => `${origin}/tables/join#${token}`
+
+// An invite whose date has passed. A missing or unreadable date is left to the server to judge.
+export function inviteExpired(invite, now = Date.now()) {
+  const until = Date.parse(invite?.expiresAt ?? '')
+  return Number.isFinite(until) && until <= now
+}
+
+// The DM's tables for a session: the one already playing it, and every table this session could use.
+export function tablesForRun(rooms, runId) {
+  const choices = Array.isArray(rooms) ? rooms.filter((room) => room?.role === 'dm') : []
+  return { connected: (runId && choices.find((room) => room.runId === runId)) || null, choices }
+}
+
+// Whether a session's table is known to be playing this session: 'live', 'checking' (first read
+// pending), 'off' (moved on, gone, or not reachable from here) or 'none' (no table).
+export function roomLinkState({ roomId, runId, room, missing, enabled }) {
+  if (!roomId) return 'none'
+  if (!enabled || missing) return 'off'
+  if (!room) return 'checking'
+  return room.runId === runId ? 'live' : 'off'
+}
 
 // Storage can be blocked (private mode); an invite that cannot be remembered is simply not remembered.
 export function rememberInvite(token, storage = globalThis.localStorage) {

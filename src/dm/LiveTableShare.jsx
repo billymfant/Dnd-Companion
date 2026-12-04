@@ -5,7 +5,8 @@ import { useAuth } from '../realm/AuthProvider.jsx'
 import { manageTableRoom } from './rooms.js'
 import { makeSharedView, manageLiveTable, publishTargets } from './table-sharing.js'
 
-export default function LiveTableShare({ runId, scene, board, roomId = null }) {
+// roomLink says whether the session's table is playing this session ('live'); only then does it get the view.
+export default function LiveTableShare({ runId, scene, board, roomId = null, roomLink = 'none' }) {
   const { user, ready } = useAuth()
   const available = isSupabaseConfigured && !isLocalPreview
   const [room, setRoom] = useState(null)
@@ -45,7 +46,8 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
     } finally { setPending('') }
   }
 
-  const targets = publishTargets({ roomId, anonymous: Boolean(room) })
+  const targets = publishTargets({ roomId, roomLive: roomLink === 'live', anonymous: Boolean(room) })
+  const roomAdrift = Boolean(roomId) && roomLink === 'off'
   const expired = 'This link has expired. Start a new live table.'
 
   // Sends one view to every target; a failure on one never hides the other's success.
@@ -59,7 +61,7 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
       setRoom(current)
       if (!current) throw new Error(expired)
     }))
-    if (roomId) setShownTitle(results[targets.indexOf('room')].status === 'fulfilled' ? view.title : '')
+    if (targets.includes('room')) setShownTitle(results[targets.indexOf('room')].status === 'fulfilled' ? view.title : '')
     setError(results.flatMap((result, index) => result.status === 'fulfilled' ? [] :
       [targets[index] === 'room' ? 'Could not update the table. Try again.' :
         result.reason.message === expired ? expired : linkFailed(result.reason)]).join(' '))
@@ -94,6 +96,7 @@ export default function LiveTableShare({ runId, scene, board, roomId = null }) {
               onClick={() => publish(makeSharedView({ ...scene, ...board }))}>Show board to players</button>}
           </div>
         </>}
+        {roomAdrift && <p className="text-sm text-muted">This session is not connected to its table, so players there will not see this.</p>}
         {roomId && <h4 className="text-base text-gold">Link for a shared screen (no sign-in)</h4>}
         {!room ? <div>
           <button type="button" className="dm-control" disabled={Boolean(pending)} onClick={() => change('start')}>

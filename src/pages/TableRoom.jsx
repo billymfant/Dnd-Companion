@@ -5,7 +5,7 @@ import { RealmHeader } from '../realm/components.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import {
   forgetInvite, joinMessage, joinTableRoom, leaveTableRoom, listTableRooms, lobbyState, peekTableRoom,
-  readFailure, readTableRoom, rememberInvite,
+  readableRoom, readFailure, readTableRoom, rememberInvite, safeRoomSheet, UNREADABLE_SHEET,
 } from '../dm/rooms.js'
 import { readSharedLink } from '../dm/table-sharing.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
@@ -135,7 +135,8 @@ function MyTables() {
   </main>
 }
 
-const heroRow = (room, hero) => ({ id: hero.id, hero_id: hero.heroId, sheet: hero.sheet, revision: hero.revision,
+// Rooms are read through readableRoom, so a hero reaching here has a cleaned sheet; cleaned once more to be sure.
+const heroRow = (room, hero) => ({ id: hero.id, hero_id: hero.heroId, sheet: safeRoomSheet(hero.sheet), revision: hero.revision,
   level_awarded: hero.levelAwarded, campaign_title: room.campaignTitle })
 
 function Room({ id, from }) {
@@ -156,7 +157,7 @@ function Room({ id, from }) {
       let again = true
       try {
         const next = await readTableRoom(id)
-        if (active && request === latest) { setRoom(next); setStatus('ok') }
+        if (active && request === latest) { setRoom(readableRoom(next)); setStatus('ok') }
       } catch (failure) {
         const kind = readFailure(failure)
         again = kind === 'offline'
@@ -184,7 +185,7 @@ function Room({ id, from }) {
     const hero = room.heroes.find((entry) => entry.id === heroId)
     const back = `/tables/${id}`
     if (!hero?.sheet) return <main className="sr-main space-y-3">
-      <p>This character is unavailable to your account.</p>
+      <p>{hero?.unreadable ? UNREADABLE_SHEET : 'This character is unavailable to your account.'}</p>
       <Link className="sr-button" to={back}>{`Back to ${room.name}`}</Link>
     </main>
     const editable = hero.status === 'accepted' && (hero.mine || room.role === 'dm')
@@ -213,7 +214,7 @@ function Room({ id, from }) {
     {shown === 'lobby' ? <Lobby room={room} onChanged={onChanged} onLeave={leave} /> :
       shown === 'table' ? <TableView view={room.view} /> :
       mine?.sheet ? <MyHero room={room} hero={mine} onSaved={onChanged} /> :
-      <div className="sr-main pt-6"><p>Take a hero in the lobby first.</p></div>}
+      <div className="sr-main pt-6"><p>{mine?.unreadable ? UNREADABLE_SHEET : 'Take a hero in the lobby first.'}</p></div>}
   </main>
 }
 
