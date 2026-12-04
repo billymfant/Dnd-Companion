@@ -1,3 +1,5 @@
+begin;
+
 create table public.table_rooms (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
@@ -232,3 +234,5 @@ revoke all on function public.create_table_room(text, uuid, text, jsonb), public
 grant execute on function public.create_table_room(text, uuid, text, jsonb), public.attach_table_room(uuid, uuid, text, jsonb),
   public.list_table_rooms(), public.peek_table_room(uuid), public.join_table_room(uuid, text),
   public.leave_table_room(uuid), public.read_table_room(uuid) to authenticated;
+
+commit;

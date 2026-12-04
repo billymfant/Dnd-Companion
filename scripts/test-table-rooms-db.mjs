@@ -32,6 +32,7 @@ for (const [run, title, name, player] of legacy) {
     [dm, run, crypto.randomUUID(), title, player, JSON.stringify(sheet(name))])
 }
 await db.exec(readFileSync('supabase/migrations/202612040001_table_rooms.sql', 'utf8'))
+await db.exec(readFileSync('supabase/migrations/202612040002_table_room_play.sql', 'utf8'))
 
 async function as(role, id) { await db.exec('reset role'); await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id || '']); await db.exec(`set role ${role}`) }
 async function fail(sql, args, pattern) { await assert.rejects(db.query(sql, args), pattern) }
@@ -46,6 +47,7 @@ assert.equal(old.runId, R1)
 assert.equal(old.heroes.length, 3)
 assert.equal(old.heroes.filter((h) => h.holder === ana).length, 1, 'a member keeps one hero')
 assert.equal(old.members.length, 1)
+assert.equal(old.members[0].name, 'Ana')
 await db.exec('reset role')
 assert.equal((await db.query("select count(*)::int as n from campaign_characters where room_id is null")).rows[0].n, 1, 'unclaimed group is left in place')
 
@@ -70,7 +72,10 @@ await as('authenticated', stranger)
 await fail('select read_table_room($1)', [room], /unavailable/i)
 await fail('select attach_table_room($1,$2,$3,$4)', [room, R3, 'x', '[]'], /unavailable/i)
 await fail('select join_table_room($1,$2)', [crypto.randomUUID(), 'S'], /invite/i)
+assert.deepEqual((await db.query('select list_table_rooms() as r')).rows[0].r, [])
+await db.query('select leave_table_room($1)', [room])
 await as('authenticated', dm)
+assert.equal((await db.query('select read_table_room($1) as r', [room])).rows[0].r.members.length, 1, 'a stranger leaving changes nothing')
 await fail('select join_table_room($1,$2)', [mine.invite.token, 'Me'], /run this table/i)
 await as('anon', null)
 await fail('select list_table_rooms()', [], /permission denied/)
@@ -97,5 +102,92 @@ await fail('select create_table_room($1,$2,$3,$4)', ['One too many', crypto.rand
 await as('authenticated', ana)
 await db.query('select leave_table_room($1)', [room])
 await fail('select read_table_room($1)', [room], /unavailable/i)
+
+// Playing in a room. The dm is at the 20-table cap, so free one slot first.
+await db.exec('reset role'); await db.query("delete from table_rooms where owner_id = $1 and name = 'T0'", [dm])
+await as('authenticated', dm)
+const play = (await db.query('select create_table_room($1,$2,$3,$4) as id', ['Play', crypto.randomUUID(), 'Play run',
+  JSON.stringify([{ id: crypto.randomUUID(), sheet: sheet('Iona') }, { id: crypto.randomUUID(), sheet: sheet('Kestrel') }])])).rows[0].id
+async function heroId(name) {
+  await as('authenticated', dm)
+  return (await db.query('select read_table_room($1) as r', [play])).rows[0].r.heroes.find((h) => h.name === name).id
+}
+const iona = await heroId('Iona')
+const kestrel = await heroId('Kestrel')
+const playToken = (await db.query('select read_table_room($1) as r', [play])).rows[0].r.invite.token
+await as('authenticated', ana); await db.query('select join_table_room($1,$2)', [playToken, 'Ana'])
+await as('authenticated', ben); await db.query('select join_table_room($1,$2)', [playToken, 'Ben'])
+
+// Take: one winner, one hero each
+await as('authenticated', ana); await db.query("select manage_room_hero($1,'take')", [iona])
+await as('authenticated', ben); await fail("select manage_room_hero($1,'take')", [iona], /already taken/i)
+await as('authenticated', ana); await fail("select manage_room_hero($1,'take')", [kestrel], /already have a hero/i)
+await as('authenticated', stranger); await fail("select manage_room_hero($1,'take')", [kestrel], /unavailable/i)
+
+// Sheet sharing switch is enforced in the database
+await as('authenticated', ben)
+let r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
+assert.ok(r.heroes.find((h) => h.id === iona).sheet, 'shared by default')
+await as('authenticated', dm); await db.query("select manage_table_room($1,'share_sheets','false')", [play])
+await as('authenticated', ben)
+r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
+assert.equal(r.heroes.find((h) => h.id === iona).sheet, undefined)
+assert.equal(r.heroes.find((h) => h.id === iona).name, 'Iona')
+
+// Release in the lobby only
+await as('authenticated', dm); await db.query("select manage_table_room($1,'start')", [play])
+await as('authenticated', ana); await fail("select manage_room_hero($1,'release')", [iona], /DM/)
+await as('authenticated', dm); await db.query("select manage_table_room($1,'lobby')", [play])
+await as('authenticated', ana); await db.query("select manage_room_hero($1,'release')", [iona])
+
+// DM assigns and frees
+await as('authenticated', dm)
+await db.query("select manage_room_hero($1,'assign',$2)", [iona, ben])
+await fail("select manage_room_hero($1,'assign',$2)", [kestrel, stranger], /not at this table/i)
+await db.query("select manage_room_hero($1,'free')", [iona])
+
+// Saving: holder and owner only, stale revision refused, level only by award
+await as('authenticated', ana); await db.query("select manage_room_hero($1,'take')", [iona])
+const row = () => db.query('select revision, sheet from campaign_characters where id = $1', [iona])
+await db.exec('reset role'); let { rows: [cur] } = await row()
+await as('authenticated', ben); await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, cur.sheet], /unavailable/i)
+await as('authenticated', ana)
+await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, { ...cur.sheet, level: 2 }], /advancement/i)
+await db.query('select save_campaign_character($1,$2,$3)', [iona, cur.revision, { ...cur.sheet, notes: 'hi' }])
+await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, cur.sheet], /changed/i)
+await as('authenticated', dm); await db.query("select manage_room_hero($1,'award')", [iona])
+await db.exec('reset role'); ({ rows: [cur] } = await row())
+await as('authenticated', ana); await db.query('select save_campaign_character($1,$2,$3)', [iona, cur.revision, { ...cur.sheet, level: 2 }])
+
+// Offers: only without a hero, private until accepted, go to the offerer
+await as('authenticated', ana); await fail('select offer_room_hero($1,$2)', [play, sheet('Extra')], /already have a hero/i)
+await as('authenticated', ben)
+const offer = (await db.query('select offer_room_hero($1,$2) as id', [play, sheet('Lark')])).rows[0].id
+await fail('select offer_room_hero($1,$2)', [play, sheet('Mara')], /already/i)
+await as('authenticated', ana)
+r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
+assert.equal(r.heroes.some((h) => h.id === offer), false, 'other players do not see an open offer')
+await as('authenticated', ben); await fail('select save_campaign_character($1,$2,$3)', [offer, 1, sheet('Lark')], /unavailable/i)
+await as('authenticated', dm); await db.query("select manage_room_hero($1,'accept')", [offer])
+r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
+assert.deepEqual([r.heroes.find((h) => h.id === offer).status, r.heroes.find((h) => h.id === offer).holder], ['accepted', ben])
+
+// Publish: same validation as the anonymous link; members read it
+await fail("select manage_table_room($1,'publish',$2)", [play, { kind: 'scene', title: 'T', secret: 'x' }], /Invalid player view/)
+await db.query("select manage_table_room($1,'publish',$2)", [play, { kind: 'scene', title: 'The Clearing' }])
+await as('authenticated', ana)
+assert.equal((await db.query('select read_table_room($1) as r', [play])).rows[0].r.view.title, 'The Clearing')
+
+// New invite, remove member, delete
+await as('authenticated', dm)
+const before = (await db.query('select read_table_room($1) as r', [play])).rows[0].r.invite.token
+await db.query("select manage_table_room($1,'new_invite')", [play])
+await as('authenticated', stranger); await fail('select join_table_room($1,$2)', [before, 'S'], /invite/i)
+await as('authenticated', dm); await db.query("select manage_table_room($1,'remove_member',$2)", [play, JSON.stringify(ben)])
+r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
+assert.equal(r.heroes.find((h) => h.id === offer).holder, null, 'a removed player frees their hero')
+await as('authenticated', ana); await fail("select manage_table_room($1,'start')", [play], /unavailable/i)
+await as('authenticated', dm); await db.query("select manage_table_room($1,'delete')", [play])
+await fail('select read_table_room($1)', [play], /unavailable/i)
 
 await db.close()
