@@ -17,13 +17,17 @@ export function campaignSheetFromHero(hero) {
 
 export function applyCampaignSheets(party, rows) {
   const index = new Map(rows.map((row) => [row.hero_id, row.sheet]))
-  return party.map((hero) => {
+  const fromSheet = (hero, sheet) => ({ ...hero, sheet, name: sheet.identity.name, className: sheet.class, level: sheet.level,
+    hp: sheet.hp?.current ?? null, maxHp: sheet.hp?.max ?? null, ac: sheet.ac ?? null,
+    conditions: sheet.conditions ?? [] })
+  const known = new Set(party.map((hero) => hero.id))
+  const added = rows.filter((row) => row.sheet && !known.has(row.hero_id))
+    .map((row) => fromSheet({ id: row.hero_id, sourceId: null }, row.sheet))
+  const updated = party.map((hero) => {
     const sheet = index.get(hero.id)
-    if (!sheet) return hero
-    return { ...hero, sheet, name: sheet.identity.name, className: sheet.class, level: sheet.level,
-      hp: sheet.hp?.current ?? null, maxHp: sheet.hp?.max ?? null, ac: sheet.ac ?? null,
-      conditions: sheet.conditions ?? [] }
+    return sheet ? fromSheet(hero, sheet) : hero
   })
+  return added.length ? [...updated, ...added] : updated
 }
 
 const listed = (value) => String(value ?? '').split(/[,\n]+/).map((text) => text.trim()).filter(Boolean)

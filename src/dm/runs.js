@@ -45,6 +45,8 @@ export function updateImportedRun(run, changes, pkg) {
     npcNotes: changes.npcNotes ?? run.npcNotes ?? {},
     // Whether fights use enemy numbers adjusted to this party's size.
     scaled: changes.scaled ?? run.scaled ?? false,
+    // The table room this run plays in, when it is attached to one.
+    ...(changes.roomId !== undefined && { roomId: changes.roomId }),
   }
 }
 
