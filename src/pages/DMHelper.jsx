@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import DMActionReference from '../components/DMActionReference.jsx'
 import DeleteControl from '../components/DeleteControl.jsx'
@@ -18,6 +18,8 @@ import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
 import { artSummary, useCampaignArt } from '../dm/campaign-art.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
+import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
+import { attachTableRoom, listTableRooms, mergeRoomParty, partyFromRoom, readTableRoom } from '../dm/rooms.js'
 import { RealmHeader } from '../realm/components.jsx'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
@@ -30,10 +32,10 @@ export default function DMHelper() {
   // The DM Helper works without an account: sessions live in this browser.
   const { user } = useAuth()
   const owner = user?.id || 'local'
-  return <CampaignRunner key={owner} storageKey={`dm-helper:runs:v1:${owner}`} />
+  return <CampaignRunner key={owner} storageKey={`dm-helper:runs:v1:${owner}`} signedIn={Boolean(user)} />
 }
 
-function CampaignRunner({ storageKey }) {
+function CampaignRunner({ storageKey, signedIn }) {
   const savedHeading = useRef(null)
   const [runs, setRuns] = useState(() => {
     try { return restoreRuns(localStorage.getItem(storageKey)) } catch { return [] }
@@ -42,6 +44,17 @@ function CampaignRunner({ storageKey }) {
   const activeId = params.get('run')
   const setActiveId = (id) => setParams(id ? { run: id } : {}, { replace: true })
   const [party, setParty] = useState([])
+  const [tables, setTables] = useState([])
+  const [table, setTable] = useState(null)
+  const cloud = isSupabaseConfigured && !isLocalPreview && signedIn
+  useEffect(() => {
+    if (!cloud) return
+    let active = true
+    listTableRooms().then((rooms) => {
+      if (active) setTables((rooms ?? []).filter((entry) => entry.role === 'dm'))
+    }).catch(() => {})
+    return () => { active = false }
+  }, [cloud])
   const [showPremades, setShowPremades] = useState(false)
   const [building, setBuilding] = useState(false)
   const [campaignId, setCampaignId] = useState('')
@@ -146,13 +159,44 @@ function CampaignRunner({ storageKey }) {
     setBuilding(false)
   }
 
+  async function chooseTable(roomId) {
+    setStartError('')
+    const dropped = table?.heroIds ?? []
+    if (!roomId) {
+      setParty((current) => current.filter(({ id }) => !dropped.includes(id)))
+      setTable(null)
+      setAllowMismatch(false)
+      return
+    }
+    try {
+      const room = await readTableRoom(roomId)
+      const roomParty = partyFromRoom(room)
+      setParty((current) => mergeRoomParty(current.filter(({ id }) => !dropped.includes(id)), roomParty))
+      setTable({ id: roomId, name: room.name, heroIds: roomParty.map(({ id }) => id) })
+      setAllowMismatch(false)
+    } catch (error) { setStartError(error.message) }
+  }
+
+  // Connects a freshly created run to the chosen table; the run is kept either way.
+  async function withTable(newRun, title) {
+    if (!table) return newRun
+    try {
+      await attachTableRoom(table.id, newRun.id, title, newRun.party)
+      return { ...newRun, roomId: table.id }
+    } catch (error) {
+      setStartError(`The session started, but the table could not be connected: ${error.message}`)
+      return newRun
+    }
+  }
+
   async function begin() {
     if (starting || !party.length || !campaignId || (mismatch && !allowMismatch)) return
     setStartError('')
     if (chosen || localPackage) {
       setStarting(true)
       try {
-        const newRun = startImportedRun(localPackage ?? (await getCampaign(chosen.id)).package, party)
+        const pkg = localPackage ?? (await getCampaign(chosen.id)).package
+        const newRun = await withTable(startImportedRun(pkg, party), pkg.title)
         saveImported([newRun, ...importedRuns])
         setActiveId(newRun.id)
       } catch (error) { setStartError(error.message) }
@@ -160,7 +204,9 @@ function CampaignRunner({ storageKey }) {
       return
     }
     if (campaignId !== campaign.id) return
-    const newRun = startRun(party)
+    setStarting(true)
+    const newRun = await withTable(startRun(party), campaign.title)
+    setStarting(false)
     save([newRun, ...runs])
     setActiveId(newRun.id)
   }
@@ -285,13 +331,18 @@ function CampaignRunner({ storageKey }) {
             })}</div>
             <p className="text-sm text-muted">Saved characters bring a copy of their full sheet into this session.</p>
           </div>}
+          {tables.length > 0 && <label className="grid max-w-lg gap-1">Play with my table
+            <select className={field} value={table?.id ?? ''} onChange={(event) => chooseTable(event.target.value)}>
+              <option value="">No table</option>
+              {tables.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </select></label>}
           <ul className="grid gap-2">
             {party.map((hero) => <li key={hero.id} className="flex flex-wrap items-center gap-3">
               <span>{hero.name} · Level {hero.level} {hero.className}{hero.maxHp ? ` · ${hero.maxHp} HP` : ''}{hero.ac ? ` · AC ${hero.ac}` : ''}</span>
-              <button className={button} aria-label={`Remove ${hero.name}`} onClick={() => {
+              {table?.heroIds.includes(hero.id) ? <span className="text-sm text-muted">From {table.name}</span> : <button className={button} aria-label={`Remove ${hero.name}`} onClick={() => {
                 setParty(party.filter(({ id }) => id !== hero.id))
                 setAllowMismatch(false)
-              }}>Remove</button>
+              }}>Remove</button>}
             </li>)}
           </ul>
         </section>
@@ -342,7 +393,7 @@ function ForestRun({ run, scene, onChange }) {
 
   return <div className="grid gap-3">
     <LiveTableShare runId={run.id} scene={{ campaignTitle: campaign.title, title: scene.title,
-      readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} />
+      readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} roomId={run.roomId ?? null} />
     <SessionWorkspace runId={run.id} roomId={run.roomId ?? null} onRoom={(roomId) => onChange({ roomId })} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
     onPartySync={(campaignSheets) => onChange({ campaignSheets })}
     party={run.party} onHeroUpdate={(heroUpdate) => onChange({ heroUpdate })}

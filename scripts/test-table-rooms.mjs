@@ -5,9 +5,10 @@ import { applyCampaignSheets } from '../src/dm/campaign-characters.js'
 import { startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { startRun, updateRun } from '../src/data/high-forest.js'
 import {
-  forgetInvite, inviteLink, joinMessage, lobbyState, partyFromRoom, pendingInvite, rememberInvite,
+  forgetInvite, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, rememberInvite,
   roomRows, roomSyncEnabled,
 } from '../src/dm/rooms.js'
+import { publishTargets } from '../src/dm/table-sharing.js'
 
 const sheet = (name) => {
   const made = makePremade(premades.find(({ id }) => id === 'fighter-1'))
@@ -70,4 +71,16 @@ test('a QR matrix is square, deterministic and has finder corners', async () => 
   assert.ok(m.length >= 21); assert.ok(m.every((row) => row.length === m.length))
   assert.deepEqual([m[0][0], m[0][6], m[6][0], m[3][3], m[1][1]], [true, true, true, true, false])
   assert.deepEqual(m, qrMatrix('https://x.test/tables/join#11111111-1111-4111-8111-111111111111'))
+})
+
+test('choosing a table puts its heroes first and keeps extra heroes once', () => {
+  const room = [{ id: 'a' }, { id: 'b' }]
+  assert.deepEqual(mergeRoomParty([{ id: 'x' }, { id: 'a' }], room).map((h) => h.id), ['a', 'b', 'x'])
+  assert.deepEqual(mergeRoomParty([], room).map((h) => h.id), ['a', 'b'])
+})
+test('a view is published to the room, the anonymous link, or both', () => {
+  assert.deepEqual(publishTargets({ roomId: 'r', anonymous: true }), ['room', 'link'])
+  assert.deepEqual(publishTargets({ roomId: 'r', anonymous: false }), ['room'])
+  assert.deepEqual(publishTargets({ roomId: null, anonymous: true }), ['link'])
+  assert.deepEqual(publishTargets({ roomId: null, anonymous: false }), [])
 })

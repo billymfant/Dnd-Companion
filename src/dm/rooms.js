@@ -42,6 +42,11 @@ export function roomRows(room) {
 
 export const partyFromRoom = (room) => applyCampaignSheets([], roomRows(room))
 
+export function mergeRoomParty(party, roomParty) {
+  const own = new Set(roomParty.map((hero) => hero.id))
+  return [...roomParty, ...party.filter((hero) => !own.has(hero.id))]
+}
+
 export function lobbyState(room) {
   const heroes = room?.heroes ?? []
   const mine = heroes.find((hero) => hero.status === 'accepted' && hero.mine) ?? null

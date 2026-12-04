@@ -17,6 +17,8 @@ export function makeSharedView({ campaignTitle, title, readAloud, picture, board
   } }
 }
 
+export const publishTargets = ({ roomId, anonymous }) => [...(roomId ? ['room'] : []), ...(anonymous ? ['link'] : [])]
+
 export function readSharedLink(hash) {
   const token = hash.slice(1)
   return /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(token) ? token : null
