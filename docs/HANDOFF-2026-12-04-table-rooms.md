@@ -69,6 +69,28 @@ campaign: the update keeps one and frees the other for the DM to reassign.
    add security headers in `netlify.toml`.
 3. Automatic rule checking of level-ups.
 
+## Known small gaps (found in review, left for later on purpose)
+
+None of these lets anyone read or change what they should not.
+
+- Players in a table can see the other members' account ids (not emails) in the data the page
+  receives. Replace with a per-table key before opening the app to the public.
+- Every open table page asks the server for fresh data every 2.5 seconds, also in a background
+  tab. Watch the Supabase usage page; pause when the tab is hidden if it grows.
+- A table can only be managed from a session connected to it. If the DM deletes that session,
+  connect a new session to the table to manage it.
+- A session can be connected to a second table through `Use an existing table`; nothing stops it.
+- If the very first read of a table fails (no network), the scene screen shows no "not connected"
+  line; the Party tab shows "Could not reach the table. Retrying…".
+- If a player had claimed two characters in one campaign before the update, the update keeps one
+  with them and frees the other for the DM to reassign.
+- No automatic test uses two database connections at once, so "only one player wins a hero" rests
+  on the locking design and a single-connection test.
+- `node scripts/e2e-dm-campaigns.mjs` stops at its scene-heading step on `main` too; the script is
+  older than the session screen and needs updating.
+- The invite link is built from the address the DM is using, so a link made on the home computer
+  (`localhost`) only works on that computer. Make links from the hosted site.
+
 ## Decided and not to reopen
 
 - The room is the group of friends, not one campaign.
