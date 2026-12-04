@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import { saveCampaignCharacter } from './campaign-characters.js'
-import { readTableRoom, roomRows, roomSyncEnabled } from './rooms.js'
+import { plainError, readFailure, readTableRoom, roomRows, roomSyncEnabled } from './rooms.js'
 
 const POLL_MS = 2500
 const SYNC_ERROR = 'Could not reach the table. Retrying…'
 // Only the server's own "no such table for you" answer; a lost sign-in reads as a sync error.
-const isMissing = (failure) => String(failure?.message ?? '').trim() === 'Table unavailable.'
+const isMissing = (failure) => readFailure(failure) === 'unavailable'
 
 // Polls the run's table room while the DM is signed in and the cloud is on. Nothing runs otherwise.
 export default function useTableRoom({ roomId, runId, onSync }) {
@@ -20,8 +20,8 @@ export default function useTableRoom({ roomId, runId, onSync }) {
   const queue = useRef(Promise.resolve())
   const writes = useRef(0)
   const generation = useRef(0)
-  const latest = useRef({ onSync, runId, roomId })
-  latest.current = { onSync, runId, roomId }
+  const latest = useRef({ onSync, runId, roomId, enabled })
+  latest.current = { onSync, runId, roomId, enabled }
 
   const rowsOf = (next) => next?.runId === latest.current.runId ? roomRows(next) : []
 
@@ -85,7 +85,7 @@ export default function useTableRoom({ roomId, runId, onSync }) {
       current.current = current.current.map((item) => item.id === row.id ? { ...item, sheet, revision } : item)
       setError('')
     }).catch(async (failure) => {
-      setError(failure.message)
+      setError(plainError(failure))
       try {
         const fresh = await readTableRoom(latest.current.roomId)
         receive(fresh, false)
@@ -106,7 +106,7 @@ export default function useTableRoom({ roomId, runId, onSync }) {
   }
 
   async function refresh() {
-    if (!enabled) return null
+    if (!latest.current.enabled) return null
     try {
       const next = await readTableRoom(latest.current.roomId)
       receive(next)

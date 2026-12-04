@@ -1,16 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Board from '../dm/Board.jsx'
-import { lobbyState, manageRoomHero, offerRoomHero } from '../dm/rooms.js'
+import { lobbyState, manageRoomHero, offerRoomHero, plainError } from '../dm/rooms.js'
 import { makeSharedView } from '../dm/table-sharing.js'
 import { readLibrary } from './companion-library.js'
-
-const FALLBACK = 'Something went wrong. Try again.'
-// Server messages are plain sentences; anything that reads like plumbing becomes one calm line.
-export function plainError(failure) {
-  const message = String(failure?.message ?? '').trim()
-  return !message || /schema cache|function|JWT|fetch/i.test(message) ? FALLBACK : message
-}
 
 // Heroes, holders and the player's own choices: take, give back, bring a character, leave.
 export function Lobby({ room, onChanged, onLeave }) {
@@ -36,7 +29,7 @@ export function Lobby({ room, onChanged, onLeave }) {
     if (entry) void change('offer', () => offerRoomHero(room.id, entry.sheet))
   }
 
-  return <main className="sr-main pt-6 space-y-5">
+  return <div className="sr-main pt-6 space-y-5">
     <section aria-labelledby="room-heroes" className="space-y-3">
       <h2 id="room-heroes" className="text-2xl text-gold">Heroes</h2>
       {heroes.length === 0 ? <p className="text-muted">No heroes at this table yet.</p> :
@@ -80,15 +73,15 @@ export function Lobby({ room, onChanged, onLeave }) {
           <button type="button" className="dm-control" disabled={Boolean(pending)} onClick={() => setConfirmLeave(false)}>Stay</button>
         </div>}
     </section>}
-  </main>
+  </div>
 }
 
 // The location the DM has shared, drawn the way the anonymous player link draws it.
 export function TableView({ view: shared }) {
-  if (!shared) return <main className="player-table" role="status"><h2 className="font-display text-3xl text-gold">Waiting for the DM to share a location</h2></main>
+  if (!shared) return <section className="player-table"><h2 className="font-display text-3xl text-gold" role="status">Waiting for the DM to share a location</h2></section>
   const { campaignTitle, title, readAloud, picture, board, boardState } = shared
   const view = makeSharedView({ campaignTitle, title, readAloud, picture, board, saved: boardState })
-  return <main className="player-table">
+  return <section className="player-table">
     <header aria-live="polite">
       <p className="text-sm text-muted">{view.campaignTitle}</p>
       <h2 className="font-display text-3xl text-gold">{view.title}</h2>
@@ -97,5 +90,5 @@ export function TableView({ view: shared }) {
       {view.picture && <img className="dm-scene-art" src={view.picture} alt={`Illustration of ${view.title}`} />}
       {view.readAloud && <blockquote>{view.readAloud}</blockquote>}
     </>}
-  </main>
+  </section>
 }

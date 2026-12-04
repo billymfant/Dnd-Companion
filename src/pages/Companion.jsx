@@ -3,7 +3,7 @@ import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-rou
 import { CLASSES } from '../data/srd/classes.js'
 import { useStore } from '../store/useStore.js'
 import { downloadCharacter } from '../lib/character-export.js'
-import { isSupabaseConfigured } from '../lib/supabase.js'
+import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase.js'
 import { makePremade, premades } from '../data/companion-premades.js'
 import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
 import GuidedBuilder from '../realm/GuidedBuilder.jsx'
@@ -118,7 +118,7 @@ function Library({ characters, notice, actions, onImport, campaignLink }) {
     <div className="cl-actions">
       <Link className="sr-button" to="create">Create a character</Link>
       <Link className="sr-secondary" to="premades">Choose a premade</Link>
-      {isSupabaseConfigured && <Link className="sr-secondary" to="/campaign-characters">My Campaign Characters</Link>}
+      {isSupabaseConfigured && !isLocalPreview && <Link className="sr-secondary" to="/tables">My tables</Link>}
       <button type="button" className="sr-secondary" onClick={() => fileInput.current?.click()}>Import from a file</button>
       <input ref={fileInput} className="cl-file" type="file" accept="application/json,.json" tabIndex={-1}
         aria-label="Character file to import" onChange={(event) => {
@@ -292,9 +292,11 @@ export function EditCharacterProfile({ identity, onSave }) {
   </form>
 }
 
-export function CharacterSheet({ sheet, back, backLabel, children, tracker, footer, notice, share, editor }) {
+// `landmark={false}` when the sheet sits inside a page that already has its <main>.
+export function CharacterSheet({ sheet, back, backLabel, children, tracker, footer, notice, share, editor, landmark = true }) {
   const { identity } = sheet
-  return <main className="sr-main space-y-4 companion-print-sheet">
+  const Root = landmark ? 'main' : 'div'
+  return <Root className="sr-main space-y-4 companion-print-sheet">
     <Link className="sr-text-button companion-screen-only" to={back}>← {backLabel}</Link>
     {characterArt(sheet.premadeId) ? <CharacterDossier sheet={sheet} /> :
       <h1 className="text-3xl text-gold companion-screen-only">{identity.name}</h1>}
@@ -309,5 +311,5 @@ export function CharacterSheet({ sheet, back, backLabel, children, tracker, foot
     {tracker}
     <CompanionSheetPages sheet={sheet} />
     {footer}
-  </main>
+  </Root>
 }

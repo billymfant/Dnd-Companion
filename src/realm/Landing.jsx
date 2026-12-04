@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { restoreRuns } from '../data/high-forest.js'
 import { IMPORTED_RUNS_KEY, restoreImportedRuns } from '../dm/runs.js'
-import { isSupabaseConfigured } from '../lib/supabase-config.js'
+import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import { useAuth } from './AuthProvider.jsx'
 import { AREAS, GateArt, RealmHeader } from './components.jsx'
 
@@ -36,7 +36,7 @@ export default function MainMenu() {
             </li>)}
           </ul>
         </nav>
-        {isSupabaseConfigured && <Link to="/tables" className="sr-text-button">My tables</Link>}
+        {isSupabaseConfigured && !isLocalPreview && <Link to="/tables" className="sr-text-button">My tables</Link>}
         {isSupabaseConfigured && <Link to={user ? '/realms' : '/account'} className="sr-text-button">AI realms: play online with an AI dungeon master</Link>}
         <p className="sr-menu-note">Characters and sessions are saved in this browser, on this device.</p>
       </div>

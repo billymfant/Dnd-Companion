@@ -90,5 +90,19 @@ export function joinMessage(error) {
   return /no longer valid|full|run this table/.test(message) ? message : JOIN_FALLBACK
 }
 
-export const roomSyncEnabled = ({ user, ready, roomId, configured, preview }) =>
+// A room read that failed: answers that will not change by asking again, or a dropped connection.
+export function readFailure(failure) {
+  const message = String(failure?.message ?? '').trim()
+  return message === 'Sign in to open this table.' ? 'signed-out' : message === 'Table unavailable.' ? 'unavailable' : 'offline'
+}
+
+const FALLBACK = 'Something went wrong. Try again.'
+const TECHNICAL = /schema cache|function|violates|syntax|jwt|fetch|network/i
+// Server messages are plain sentences; anything that reads like plumbing becomes one calm line.
+export function plainError(failure, fallback = FALLBACK) {
+  const message = String(failure?.message ?? '').trim()
+  return !message || TECHNICAL.test(message) ? fallback : message
+}
+
+export const roomSyncEnabled =({ user, ready, roomId, configured, preview }) =>
   Boolean(user && ready && roomId && configured && !preview)

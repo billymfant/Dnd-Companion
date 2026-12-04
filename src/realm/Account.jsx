@@ -1,10 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import { supabase, isLocalPreview, isSupabaseConfigured } from '../lib/supabase.js'
 import { useAuth } from './AuthProvider.jsx'
 import { Field, Notice, RealmHeader, PageHeading } from './components.jsx'
 import { friendlyError } from './api.js'
-import { pendingInvite, returnPathAllowed } from '../dm/rooms.js'
+import { forgetInvite, pendingInvite, returnPathAllowed } from '../dm/rooms.js'
 
 export default function Account() {
   const [params] = useSearchParams()
@@ -18,8 +18,11 @@ export default function Account() {
   const [message, setMessage] = useState('')
   const location = useLocation()
   const requestedPath = location.state?.from
-  if (ready && user && !recovery) {
-    const invite = pendingInvite()
+  const signedIn = ready && user && !recovery
+  const invite = signedIn ? pendingInvite() : null
+  // The redirect carries the invite in the link from here on; render stays pure, so forget it once committed.
+  useEffect(() => { if (invite) forgetInvite() }, [invite])
+  if (signedIn) {
     const from = invite ? `/tables/join#${invite}` : returnPathAllowed(requestedPath) ? requestedPath
       : isLocalPreview ? '/realms' : '/tables' // The local preview has realms but no tables.
     return <Navigate to={from} replace />

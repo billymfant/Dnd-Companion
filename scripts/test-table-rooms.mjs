@@ -5,8 +5,8 @@ import { applyCampaignSheets } from '../src/dm/campaign-characters.js'
 import { startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { startRun, updateRun } from '../src/data/high-forest.js'
 import {
-  forgetInvite, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, rememberInvite,
-  returnPathAllowed, roomRows, roomSyncEnabled,
+  forgetInvite, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, plainError,
+  readFailure, rememberInvite, returnPathAllowed, roomRows, roomSyncEnabled,
 } from '../src/dm/rooms.js'
 import { publishTargets } from '../src/dm/table-sharing.js'
 
@@ -48,6 +48,21 @@ test('join errors read as plain messages', () => {
   assert.match(joinMessage(new Error('This invite is no longer valid. Ask your DM for a new one.')), /no longer valid/)
   assert.match(joinMessage(new Error('This table is full.')), /full/)
   assert.equal(joinMessage(new Error('schema cache')), 'Could not join this table. Try again.')
+})
+test('a failed room read is told apart by the exact server words', () => {
+  assert.equal(readFailure(new Error('Table unavailable.')), 'unavailable')
+  assert.equal(readFailure(new Error('Sign in to open this table.')), 'signed-out')
+  assert.equal(readFailure(new Error('Failed to fetch')), 'offline')
+  assert.equal(readFailure(new Error('Table unavailable for now')), 'offline')
+  assert.equal(readFailure(undefined), 'offline')
+})
+test('server sentences pass through and plumbing becomes one calm line', () => {
+  assert.equal(plainError(new Error('That hero is already taken.')), 'That hero is already taken.')
+  assert.equal(plainError(new Error('Table unavailable.')), 'Table unavailable.')
+  assert.equal(plainError(new Error('Could not find the function public.manage_room_hero in the schema cache')), 'Something went wrong. Try again.')
+  assert.equal(plainError(new Error('new row violates check constraint')), 'Something went wrong. Try again.')
+  assert.equal(plainError(new Error('')), 'Something went wrong. Try again.')
+  assert.equal(plainError(new Error('TypeError: Failed to fetch'), 'Could not update the table. Try again.'), 'Could not update the table. Try again.')
 })
 test('room sync is off without an account, a room, or a cloud', () => {
   const on = { user: { id: 'u' }, ready: true, roomId: 'r', configured: true, preview: false }

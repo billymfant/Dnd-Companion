@@ -5,7 +5,7 @@ import { RealmHeader } from '../realm/components.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import {
   forgetInvite, joinMessage, joinTableRoom, leaveTableRoom, listTableRooms, lobbyState, peekTableRoom,
-  readTableRoom, rememberInvite,
+  readFailure, readTableRoom, rememberInvite,
 } from '../dm/rooms.js'
 import { readSharedLink } from '../dm/table-sharing.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
@@ -14,6 +14,9 @@ import { Lobby, TableView } from './TableRoomParts.jsx'
 
 const POLL_MS = 2500
 const INVITE_GONE = 'This invite is no longer valid. Ask your DM for a new one.'
+const PEEK_FAILED = 'Could not open the invite. Try again.'
+// The server's final answers to an invite; anything else may work on a second try.
+const DEFINITIVE = /no longer valid|full|run this table/
 const COPY_SAVED = 'Saved to your characters on this device. The copy does not change with the table.'
 const TABS = [['lobby', 'Lobby'], ['hero', 'My hero'], ['table', 'Table']]
 
@@ -53,12 +56,17 @@ function JoinTable({ token, name: accountName }) {
   const [peek, setPeek] = useState(undefined)
   const [name, setName] = useState(accountName.slice(0, 60))
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState(null)
+  const [attempt, setAttempt] = useState(0)
 
-  function fail(failure) {
-    forgetInvite()
-    setError(joinMessage(failure))
+  // A final answer ends the invite; anything else keeps the screen and offers the same step again.
+  function fail(failure, text, retry) {
+    if (DEFINITIVE.test(String(failure?.message ?? ''))) {
+      forgetInvite()
+      setError({ text: joinMessage(failure) })
+    } else setError({ text, retry })
   }
+  const peekAgain = () => { setError(null); setAttempt((count) => count + 1) }
 
   useEffect(() => {
     let active = true
@@ -67,37 +75,41 @@ function JoinTable({ token, name: accountName }) {
       if (!active) return
       if (next) setPeek(next)
       else fail(new Error(INVITE_GONE))
-    }, (failure) => { if (active) fail(failure) })
+    }, (failure) => { if (active) fail(failure, PEEK_FAILED, 'peek') })
     return () => { active = false }
-  }, [token])
+  }, [token, attempt])
 
-  async function join(event) {
-    event.preventDefault()
+  async function join() {
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const id = await joinTableRoom(token, name.trim())
       forgetInvite()
       navigate(`/tables/${id}`, { replace: true })
     } catch (failure) {
-      fail(failure)
+      fail(failure, joinMessage(failure), 'join')
       setBusy(false)
     }
   }
 
+  const retry = error?.retry && <div className="space-y-3">
+    <p role="alert">{error.text}</p>
+    <button type="button" className="sr-secondary" disabled={busy} onClick={error.retry === 'peek' ? peekAgain : join}>Try again</button>
+  </div>
   return <main className="sr-main space-y-4">
-    {error ? <>
+    {error && !error.retry ? <>
       <h1 className="text-3xl text-gold">Join a table</h1>
-      <p role="alert">{error}</p>
+      <p role="alert">{error.text}</p>
       <Link className="sr-button" to="/tables">My tables</Link>
-    </> : !peek ? <p role="status">Opening the invite…</p> : <>
+    </> : !peek ? retry || <p role="status">Opening the invite…</p> : <>
       <h1 className="text-3xl text-gold">{`Join ${peek.name}?`}</h1>
-      <form className="space-y-3" onSubmit={join}>
+      <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); join() }}>
         <label className="sr-field">Your name
           <input value={name} maxLength={60} required autoComplete="nickname" onChange={(event) => setName(event.target.value)} />
         </label>
         <button className="sr-button" disabled={busy}>Join table</button>
       </form>
+      {retry}
     </>}
   </main>
 }
@@ -125,12 +137,6 @@ function MyTables() {
 
 const heroRow = (room, hero) => ({ id: hero.id, hero_id: hero.heroId, sheet: hero.sheet, revision: hero.revision,
   level_awarded: hero.levelAwarded, campaign_title: room.campaignTitle })
-
-// Answers that will not change by asking again; anything else is a dropped connection.
-function readFailure(failure) {
-  const message = String(failure?.message ?? '').trim()
-  return message === 'Sign in to open this table.' ? 'signed-out' : message === 'Table unavailable.' ? 'unavailable' : 'offline'
-}
 
 function Room({ id, from }) {
   const navigate = useNavigate()
@@ -192,21 +198,23 @@ function Room({ id, from }) {
     await leaveTableRoom(room.id)
     navigate('/tables', { replace: true })
   }
-  return <>
+  // The DM has no hero of their own here; their heroes are edited from the session.
+  const tabs = room.role === 'dm' ? TABS.filter(([key]) => key !== 'hero') : TABS
+  return <main>
     <div className="sr-main pb-0 space-y-3">
       <p className="text-sm text-muted">{room.campaignTitle}</p>
       <h1 className="text-3xl text-gold">{room.name}</h1>
       {reconnecting}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Table sections">
-        {TABS.map(([key, label]) => <button key={key} type="button" className="dm-control"
+        {tabs.map(([key, label]) => <button key={key} type="button" className="dm-control"
           aria-pressed={shown === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>
     </div>
     {shown === 'lobby' ? <Lobby room={room} onChanged={onChanged} onLeave={leave} /> :
       shown === 'table' ? <TableView view={room.view} /> :
       mine?.sheet ? <MyHero room={room} hero={mine} onSaved={onChanged} /> :
-      <main className="sr-main pt-6"><p>Take a hero in the lobby first.</p></main>}
-  </>
+      <div className="sr-main pt-6"><p>Take a hero in the lobby first.</p></div>}
+  </main>
 }
 
 function MyHero({ room, hero, onSaved }) {
@@ -219,18 +227,8 @@ function MyHero({ room, hero, onSaved }) {
       setNotice({ text: 'Could not save on this device. Free some browser storage and try again.', error: true })
     }
   }
-  return <RoomHeroSheet row={heroRow(room, hero)} back="/tables" backLabel="My tables" onSaved={onSaved} notice={notice}>
+  return <RoomHeroSheet row={heroRow(room, hero)} back="/tables" backLabel="My tables" onSaved={onSaved} notice={notice}
+    landmark={false}>
     {(sheet) => <button type="button" className="sr-button" onClick={() => saveCopy(sheet)}>Save a copy to my library</button>}
   </RoomHeroSheet>
-}
-
-// The old shared-character pages point here now.
-export function CampaignCharactersMoved() {
-  return <div className="sr-app">
-    <RealmHeader back="/menu" />
-    <main className="sr-main space-y-3">
-      <p>Shared characters now live in your table. Ask your DM for the table link.</p>
-      <Link className="sr-button" to="/tables">My tables</Link>
-    </main>
-  </div>
 }

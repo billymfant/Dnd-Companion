@@ -1,19 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import DeleteControl from '../components/DeleteControl.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { field } from './PartyPanel.jsx'
 import { RoomInvite, RoomMembers, RoomOffers } from './RoomPanelParts.jsx'
-import { attachTableRoom, createTableRoom, manageTableRoom } from './rooms.js'
+import { attachTableRoom, createTableRoom, manageTableRoom, plainError } from './rooms.js'
 
 const box = 'grid gap-3 rounded-lg border border-panel-2 bg-panel p-3'
-const TECHNICAL = /schema cache|could not find the function|violates|syntax|jwt|failed to fetch|network/i
 
+// The DM is told when the migrations are missing; everything else uses the shared mapping.
 function plain(failure, fallback) {
-  const message = String(failure?.message ?? '')
-  if (/schema cache|could not find the function/i.test(message)) return 'Table rooms haven’t been set up on this deployment.'
-  return message && !TECHNICAL.test(message) ? message : fallback
+  if (/schema cache|could not find the function/i.test(String(failure?.message ?? ''))) return 'Table rooms haven’t been set up on this deployment.'
+  return plainError(failure, fallback)
 }
 
 // The DM's side of a table room: create or reattach it, invite players, manage who holds which hero.
@@ -26,6 +25,8 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
   const [disconnecting, setDisconnecting] = useState(false)
   const inFlight = useRef(false)
   const busy = Boolean(pending)
+  // A table that reads again clears a half-made disconnect choice.
+  useEffect(() => { if (!shared.missing) setDisconnecting(false) }, [shared.missing])
   if (!isSupabaseConfigured || isLocalPreview) return null
 
   // One action at a time, so a fast second click (a second delete, say) is never sent.
@@ -64,7 +65,7 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
     </button>
   </form>
   else if (shared.missing) body = <>
-    <p>This table no longer exists.</p>
+    <p role="status">This table no longer exists.</p>
     {!disconnecting ? <button type="button" className="dm-control justify-self-start"
       onClick={() => setDisconnecting(true)}>Disconnect this session</button> :
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Disconnect this session?">
@@ -78,7 +79,7 @@ export default function RoomPanel({ roomId, runId, title, party, onRoom, shared 
   </>
   else if (!room) body = <p role="status">Opening the table…</p>
   else if (room.runId !== runId) body = <>
-    <p>This table has moved on to {room.campaignTitle}.</p>
+    <p role="status">This table has moved on to {room.campaignTitle}.</p>
     <button type="button" className="dm-control justify-self-start" disabled={busy}
       onClick={() => run('attach', () => attachTableRoom(roomId, runId, title, party))}>
       Use this session for the table again

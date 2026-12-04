@@ -9,14 +9,15 @@ import { advanceCampaignSheet, saveCampaignCharacter } from '../dm/campaign-char
 // Edits show at once and are saved in order against the row's revision; a failed save shows its message,
 // drops the rest of that batch and asks the room to reload (`onSaved` runs after every save settles).
 // `children` may be a function of the sheet on screen, for actions that need the latest edits.
-export default function RoomHeroSheet({ row, readOnly = false, back, backLabel, onSaved, notice, children }) {
-  if (readOnly) return <CharacterSheet sheet={row.sheet} back={back} backLabel={backLabel} notice={notice}>
+export default function RoomHeroSheet({ row, readOnly = false, back, backLabel, onSaved, notice, landmark, children }) {
+  if (readOnly) return <CharacterSheet sheet={row.sheet} back={back} backLabel={backLabel} notice={notice} landmark={landmark}>
     {typeof children === 'function' ? children(row.sheet) : children}
   </CharacterSheet>
-  return <HeroEditor key={row.id} row={row} back={back} backLabel={backLabel} onSaved={onSaved} notice={notice}>{children}</HeroEditor>
+  return <HeroEditor key={row.id} row={row} back={back} backLabel={backLabel} onSaved={onSaved} notice={notice}
+    landmark={landmark}>{children}</HeroEditor>
 }
 
-function HeroEditor({ row: polled, back, backLabel, onSaved, notice, children }) {
+function HeroEditor({ row: polled, back, backLabel, onSaved, notice, landmark, children }) {
   const [row, setRow] = useState(polled)
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState(null)
@@ -75,7 +76,7 @@ function HeroEditor({ row: polled, back, backLabel, onSaved, notice, children })
   }
 
   const sheet = optimistic ?? row.sheet
-  return <CharacterSheet sheet={sheet} back={back} backLabel={backLabel} notice={notice}
+  return <CharacterSheet sheet={sheet} back={back} backLabel={backLabel} notice={notice} landmark={landmark}
     editor={<>
       <p>{row.campaign_title ? `${row.campaign_title} · ` : ''}Shared campaign character</p>
       {error && <p role="alert">{error}</p>}
