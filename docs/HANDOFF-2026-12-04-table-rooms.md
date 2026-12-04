@@ -13,10 +13,11 @@ to campaign. Design and plan, both approved by the owner on 2026-12-04:
 ## How to continue
 
 Current state (2026-12-04): all seven tasks of the plan are built on the branch `table-rooms`,
-each reviewed before the next started. The branch is **not pushed** and not merged; the live site
-is unchanged. `npm test` and `npm run build` pass on it. `node scripts/e2e-dm-campaigns.mjs`
-stops at its scene-heading step, on `main` as well: the walk-through script is older than the
-current session screen and needs updating separately. The two `20261204*` migrations are not applied anywhere yet, so they may still be edited.
+each reviewed, then reviewed once more as a whole. The branch is **not pushed** and not merged;
+the live site is unchanged. `npm test` and `npm run build` pass on it.
+`node scripts/e2e-dm-campaigns.mjs` stops at its scene-heading step, on `main` as well: the
+walk-through script is older than the current session screen and needs updating separately.
+The two `20261204*` migrations are not applied anywhere yet, so they may still be edited.
 
 What is left, all of it the owner's (see "What the owner still has to do" below):
 1. Apply the two migrations in the Supabase SQL Editor, in order (steps in `docs/HOSTING.md`,
@@ -47,6 +48,15 @@ If you pick this up: `git status` and `git log --oneline -15` on `table-rooms`, 
 - Unknown: whether "Confirm email" is on in Authentication settings. The design works either way.
 
 ## What the owner still has to do when the build is finished
+
+Before step 1, run this check in the SQL Editor and paste the result back:
+
+```sql
+select owner_id, run_id, player_id, count(*) from public.campaign_characters where player_id is not null group by 1,2,3;
+```
+
+It shows whether any player already claimed characters, and whether anyone holds two in one
+campaign: the update keeps one and frees the other for the DM to reassign.
 
 1. Run `202612040001_table_rooms.sql`, then `202612040002_table_room_play.sql`, in the SQL Editor.
 2. Agree to publish (merge `table-rooms` into `main`).

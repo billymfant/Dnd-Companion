@@ -48,6 +48,12 @@ hero from one campaign to the next.
 
 ### Before publishing this version (once)
 Do this **before** the new version goes live on Netlify.
+
+A brand-new Supabase project (one that never had live player links) first needs the two older
+files, in this order: `202612030001_live_table_shares.sql`, then
+`202612030002_campaign_characters.sql`. Run them the same way as below, then continue with step 1.
+The current project already has them.
+
 1. Open your project on https://supabase.com and choose **SQL Editor**.
 2. Open `supabase/migrations/202612040001_table_rooms.sql` from the project folder, copy all of it
    into the editor and press **Run**.
@@ -57,14 +63,20 @@ Do this **before** the new version goes live on Netlify.
 4. Do the same with `supabase/migrations/202612040002_table_room_play.sql`. It shows the same
    warning, for the same reason.
 5. Always run the two files in this order. Each file either applies completely or not at all; if
-   one shows an error, nothing from that file was changed, and you can send the error message.
-6. Publish the new version.
-7. Check it once: sign in on the hosted app, open a session, go to the **Party** tab and press
-   **Create a table room**. If the invite link appears, everything is in place.
+   one shows an error, nothing from that file was changed. Copy the red message and paste it to
+   whoever helps you with the app (or into your Claude session), and stop there.
+6. Publish the new version. Publishing means the `table-rooms` work is merged into `main`; Netlify
+   then republishes the site by itself. You do this together with your helper, not by hand.
+7. Check it once: sign in on the hosted app, open a session and go to the **Party** tab.
+   - A session that already had shared characters before this update shows
+     **This session already has a table**. Press **Connect** there; do not create a new table.
+   - Any other session: press **Create a table room**.
+   If the invite link appears, everything is in place.
 
 ### For the Dungeon Master
 1. Sign in on the hosted app and open a session.
-2. In the **Party** tab, press **Create a table room**.
+2. In the **Party** tab, press **Create a table room**. If it says **This session already has a
+   table**, press **Connect** instead.
 3. Send the invite link to your players, or let them scan the QR code.
 4. When everyone has a hero, press **Start play**.
 
@@ -79,13 +91,15 @@ Do this **before** the new version goes live on Netlify.
 1. On the **Run a game** page choose **Start a game**.
 2. Under **Play with my table**, pick your table. The same players and heroes come along.
 
+### Levelling up
+In the **Party** tab the DM presses **Award next level** on a hero. The player then records the
+approved choices on the sheet using their class rules. The form supports levels through 20, applies
+HP and proficiency changes, and records the choices. It does not check rules prerequisites or add
+class features and spells by itself.
+
 ### Limits
 - A DM can run up to 20 tables.
 - A table holds up to 12 players and up to 50 heroes.
-- An invite link lasts 7 days. **Replace link** makes a new one; the old link stops working at once.
+- An invite link lasts 7 days; the panel shows until when. **Replace link** makes a new one and the
+  old link stops working at once. Removing a player also replaces the link.
 - The old per-character claim links no longer work. Send your players the table link instead.
-
-The DM can award the character’s next level. The player records the approved
-choices on the sheet using their class rules. The form supports levels through
-20, applies HP and proficiency changes, and records the choices. It does not
-validate rules prerequisites or automatically grant class features and spells.
