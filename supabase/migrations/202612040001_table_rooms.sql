@@ -98,6 +98,7 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   owner uuid := auth.uid();
   title text := left(coalesce(p_title, ''), 200);
+  added integer;
 begin
   perform 1 from public.table_rooms where id = p_room and owner_id = owner for update;
   if owner is null or not found then
@@ -111,7 +112,9 @@ begin
   select owner, p_room, null, (entry->>'id')::uuid, title, entry->'sheet'
   from jsonb_array_elements(p_party) entry
   on conflict (room_id, hero_id) where room_id is not null do nothing;
-  if (select count(*) from public.campaign_characters where room_id = p_room) > 50 then
+  get diagnostics added = row_count;
+  -- An upgraded room may already be past 50; only adding heroes beyond the cap is refused.
+  if added > 0 and (select count(*) from public.campaign_characters where room_id = p_room) > 50 then
     raise exception 'A table holds up to 50 heroes.';
   end if;
 end;

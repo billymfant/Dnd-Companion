@@ -44,7 +44,11 @@ begin
       if jsonb_typeof(p_arg) is distinct from 'string' then
         raise exception 'Table unavailable.';
       end if;
-      target := (p_arg #>> '{}')::uuid;
+      begin
+        target := (p_arg #>> '{}')::uuid;
+      exception when invalid_text_representation then
+        raise exception 'Table unavailable.';
+      end;
       delete from public.table_room_members where room_id = p_room and user_id = target;
       if not found then return; end if;
       update public.campaign_characters set player_id = null
@@ -72,6 +76,14 @@ begin
     raise exception 'Table unavailable.';
   end if;
   select * into room from public.table_rooms where id = hero.room_id for update;
+  if not found then
+    raise exception 'Table unavailable.';
+  end if;
+  -- Judge every action on the row as it is now that the room is locked.
+  select * into hero from public.campaign_characters where id = p_hero and room_id = room.id for update;
+  if not found then
+    raise exception 'Table unavailable.';
+  end if;
 
   if room.owner_id = caller then
     case p_action
@@ -80,12 +92,15 @@ begin
         if p_user is null or not found then
           raise exception 'That player is not at this table.';
         end if;
+        if exists (select 1 from public.campaign_characters where room_id = room.id and player_id = p_user) then
+          raise exception 'That player already has a hero at this table.';
+        end if;
         begin
           update public.campaign_characters set player_id = p_user
           where id = p_hero and player_id is null and status = 'accepted';
           if not found then raise exception 'That hero is already taken.'; end if;
         exception when unique_violation then
-          raise exception 'You already have a hero at this table.';
+          raise exception 'That player already has a hero at this table.';
         end;
       when 'free' then
         update public.campaign_characters set player_id = null where id = p_hero and status = 'accepted';
@@ -129,6 +144,7 @@ begin
       end if;
       update public.campaign_characters set player_id = null
       where id = p_hero and player_id = caller and status = 'accepted';
+      if not found then raise exception 'This action is unavailable for that character.'; end if;
     else
       raise exception 'This action is unavailable for that character.';
   end case;
@@ -156,6 +172,11 @@ begin
   end if;
   if (select count(*) from public.campaign_characters where room_id = p_room) >= 50 then
     raise exception 'A table holds up to 50 heroes.';
+  end if;
+  -- The same shape the table's check enforces, refused with a readable message.
+  if p_sheet is null or jsonb_typeof(p_sheet) <> 'object' or pg_column_size(p_sheet) > 262144
+    or coalesce(p_sheet->>'level', '') !~ '^([1-9]|1[0-9]|20)$' then
+    raise exception 'That character cannot be offered.';
   end if;
   insert into public.campaign_characters (owner_id, room_id, run_id, hero_id, campaign_title, player_id, status, sheet)
   values (room.owner_id, p_room, null, gen_random_uuid(), room.campaign_title, caller, 'offered', p_sheet)

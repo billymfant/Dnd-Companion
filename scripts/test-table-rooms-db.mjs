@@ -82,6 +82,12 @@ await fail('select join_table_room($1,$2)', [mine.invite.token, 'Me'], /run this
 await as('anon', null)
 await fail('select list_table_rooms()', [], /permission denied/)
 await fail('select peek_table_room($1)', [mine.invite.token], /permission denied/)
+await fail("select manage_table_room($1,'start')", [room], /permission denied/)
+await fail("select manage_room_hero($1,'take')", [room], /permission denied/)
+await fail('select offer_room_hero($1,$2)', [room, sheet('Anon')], /permission denied/)
+await fail('select save_campaign_character($1,$2,$3)', [room, 1, sheet('Anon')], /permission denied/)
+await as('authenticated', dm)
+await fail('select valid_player_view($1)', [{ kind: 'scene', title: 'T' }], /permission denied/)
 
 // Expired invite
 await db.exec('reset role'); await db.query("update table_rooms set invite_expires = now() - interval '1 minute' where id = $1", [room])
@@ -125,6 +131,12 @@ await as('authenticated', ana); await db.query("select manage_room_hero($1,'take
 await as('authenticated', ben); await fail("select manage_room_hero($1,'take')", [iona], /already taken/i)
 await as('authenticated', ana); await fail("select manage_room_hero($1,'take')", [kestrel], /already have a hero/i)
 await as('authenticated', stranger); await fail("select manage_room_hero($1,'take')", [kestrel], /unavailable/i)
+await fail("select manage_room_hero($1,'release')", [iona], /unavailable/i)
+await fail('select offer_room_hero($1,$2)', [play, sheet('Nobody')], /unavailable/i)
+// Owner-only actions are refused to a member
+await as('authenticated', ana)
+await fail("select manage_room_hero($1,'assign',$2)", [kestrel, ben], /unavailable for that character/i)
+await fail("select manage_room_hero($1,'award')", [iona], /unavailable for that character/i)
 
 // Sheet sharing switch is enforced in the database
 await as('authenticated', ben)
@@ -146,6 +158,7 @@ await as('authenticated', ana); await db.query("select manage_room_hero($1,'rele
 await as('authenticated', dm)
 await db.query("select manage_room_hero($1,'assign',$2)", [iona, ben])
 await fail("select manage_room_hero($1,'assign',$2)", [kestrel, stranger], /not at this table/i)
+await fail("select manage_room_hero($1,'assign',$2)", [kestrel, ben], /That player already has a hero at this table/)
 await db.query("select manage_room_hero($1,'free')", [iona])
 
 // Saving: holder and owner only, stale revision refused, level only by award
@@ -164,8 +177,13 @@ await as('authenticated', ana); await db.query('select save_campaign_character($
 // Offers: only without a hero, private until accepted, go to the offerer
 await as('authenticated', ana); await fail('select offer_room_hero($1,$2)', [play, sheet('Extra')], /already have a hero/i)
 await as('authenticated', ben)
+for (const bad of [null, [], { name: 'No level' }, { level: 0 }, { level: 21 }, { level: 'one' }, { level: 1, blob: 'x'.repeat(300000) }]) {
+  await fail('select offer_room_hero($1,$2)', [play, bad], /That character cannot be offered/)
+}
 const offer = (await db.query('select offer_room_hero($1,$2) as id', [play, sheet('Lark')])).rows[0].id
 await fail('select offer_room_hero($1,$2)', [play, sheet('Mara')], /already/i)
+await as('authenticated', dm)
+await fail("select manage_room_hero($1,'assign',$2)", [kestrel, ben], /That player already has a hero at this table/)
 await as('authenticated', ana)
 r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
 assert.equal(r.heroes.some((h) => h.id === offer), false, 'other players do not see an open offer')
@@ -184,12 +202,22 @@ assert.equal((await db.query('select read_table_room($1) as r', [play])).rows[0]
 await as('authenticated', dm)
 const before = (await db.query('select read_table_room($1) as r', [play])).rows[0].r.invite.token
 await db.query("select manage_table_room($1,'new_invite')", [play])
+assert.equal((await db.query('select read_table_room($1) as r', [play])).rows[0].r.members.length, 2, 'a new link keeps the members')
 await as('authenticated', stranger); await fail('select join_table_room($1,$2)', [before, 'S'], /invite/i)
-await as('authenticated', dm); await db.query("select manage_table_room($1,'remove_member',$2)", [play, JSON.stringify(ben)])
+await as('authenticated', dm)
+await fail("select manage_table_room($1,'remove_member',$2)", [play, JSON.stringify('not-a-uuid')], /unavailable/i)
+await db.query("select manage_table_room($1,'remove_member',$2)", [play, JSON.stringify(ben)])
 r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
 assert.equal(r.heroes.find((h) => h.id === offer).holder, null, 'a removed player frees their hero')
 await as('authenticated', ana); await fail("select manage_table_room($1,'start')", [play], /unavailable/i)
 await as('authenticated', dm); await db.query("select manage_table_room($1,'delete')", [play])
 await fail('select read_table_room($1)', [play], /unavailable/i)
+
+// A room upgraded past 50 heroes can still move on to a new campaign, but cannot grow
+await db.exec('reset role')
+await db.query("insert into campaign_characters (owner_id, room_id, hero_id, campaign_title, sheet) select $1, $2, gen_random_uuid(), 't', $3 from generate_series(1, 48)", [dm, room, sheet('Crowd')])
+await as('authenticated', dm)
+await db.query('select attach_table_room($1,$2,$3,$4)', [room, R4, 'Crowded', JSON.stringify([party[0]])])
+await fail('select attach_table_room($1,$2,$3,$4)', [room, R4, 'Crowded', JSON.stringify([{ id: crypto.randomUUID(), sheet: sheet('One more') }])], /50/)
 
 await db.close()
