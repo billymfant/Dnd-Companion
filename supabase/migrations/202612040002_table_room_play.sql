@@ -11,6 +11,25 @@ returns boolean language sql immutable security definer set search_path = '' as 
   ), false);
 $$;
 
+-- The parts of a shared sheet every reader relies on. Pictures travel inside the sheet only,
+-- never as a link to another site. Called only from definer functions; granted to nobody.
+create function public.valid_room_sheet(p_sheet jsonb)
+returns boolean language sql immutable security definer set search_path = '' as $$
+  select coalesce(
+    jsonb_typeof(p_sheet) = 'object'
+    and jsonb_typeof(p_sheet->'identity') = 'object'
+    and jsonb_typeof(p_sheet->'identity'->'name') = 'string'
+    and char_length(btrim(p_sheet->'identity'->>'name')) between 1 and 80
+    and coalesce(jsonb_typeof(p_sheet->'conditions'), 'null') in ('null', 'array')
+    and coalesce(jsonb_typeof(p_sheet->'hp'), 'null') in ('null', 'object')
+    and (select bool_and(
+          coalesce(jsonb_typeof(p_sheet->'identity'->key), 'null') = 'null'
+          or (jsonb_typeof(p_sheet->'identity'->key) = 'string'
+              and (p_sheet->'identity'->>key = '' or starts_with(p_sheet->'identity'->>key, 'data:image/'))))
+        from unnest(array['avatarUrl', 'bannerUrl']) key),
+  false);
+$$;
+
 -- Owner only.
 create function public.manage_table_room(p_room uuid, p_action text, p_arg jsonb default null)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -51,6 +70,9 @@ begin
       end;
       delete from public.table_room_members where room_id = p_room and user_id = target;
       if not found then return; end if;
+      -- The old link would let them straight back in, so it is replaced with the removal.
+      update public.table_rooms set invite_token = gen_random_uuid(), invite_expires = now() + interval '7 days'
+      where id = p_room;
       update public.campaign_characters set player_id = null
       where room_id = p_room and player_id = target and status = 'accepted';
       delete from public.campaign_characters
@@ -174,8 +196,13 @@ begin
     raise exception 'A table holds up to 50 heroes.';
   end if;
   -- The same shape the table's check enforces, refused with a readable message.
-  if p_sheet is null or jsonb_typeof(p_sheet) <> 'object' or pg_column_size(p_sheet) > 262144
-    or coalesce(p_sheet->>'level', '') !~ '^([1-9]|1[0-9]|20)$' then
+  if p_sheet is null or jsonb_typeof(p_sheet) <> 'object' then
+    raise exception 'That character cannot be offered.';
+  end if;
+  if pg_column_size(p_sheet) > 262144 then
+    raise exception 'That character is too large to share. Remove its portrait or banner and try again.';
+  end if;
+  if coalesce(p_sheet->>'level', '') !~ '^([1-9]|1[0-9]|20)$' or public.valid_room_sheet(p_sheet) is not true then
     raise exception 'That character cannot be offered.';
   end if;
   insert into public.campaign_characters (owner_id, room_id, run_id, hero_id, campaign_title, player_id, status, sheet)
@@ -185,7 +212,7 @@ begin
 end;
 $$;
 
--- Same body as 2026-12-03, limited to accepted heroes in a room.
+-- Same body as 2026-12-03, limited to accepted heroes in a room, with the shared-sheet check.
 drop function public.save_campaign_character(uuid, integer, jsonb);
 create function public.save_campaign_character(p_id uuid, p_revision integer, p_sheet jsonb)
 returns integer language plpgsql security definer set search_path = '' as $$
@@ -199,6 +226,9 @@ begin
     and (owner_id = auth.uid() or player_id = auth.uid()) for update;
   if not found then raise exception 'Character unavailable.'; end if;
   if hero.revision <> p_revision then raise exception 'The character changed. Review the latest sheet and try again.' using errcode = '40001'; end if;
+  if public.valid_room_sheet(p_sheet) is not true then
+    raise exception 'That character sheet cannot be saved.';
+  end if;
   old_level := (hero.sheet->>'level')::integer;
   new_level := (p_sheet->>'level')::integer;
   if new_level is null or new_level not between 1 and 20 or
@@ -213,7 +243,7 @@ begin
 end;
 $$;
 
-revoke all on function public.valid_player_view(jsonb) from public, anon, authenticated;
+revoke all on function public.valid_player_view(jsonb), public.valid_room_sheet(jsonb) from public, anon, authenticated;
 revoke all on function public.manage_table_room(uuid, text, jsonb), public.manage_room_hero(uuid, text, uuid),
   public.offer_room_hero(uuid, jsonb), public.save_campaign_character(uuid, integer, jsonb) from public, anon, authenticated;
 grant execute on function public.manage_table_room(uuid, text, jsonb), public.manage_room_hero(uuid, text, uuid),

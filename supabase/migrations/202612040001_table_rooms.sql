@@ -82,6 +82,10 @@ begin
   if jsonb_array_length(p_party) > 50 then
     raise exception 'A table holds up to 50 heroes.';
   end if;
+  -- A session plays at one table; the app reconnects to that table instead of making a second.
+  if exists (select 1 from public.table_rooms where owner_id = owner and run_id = p_run) then
+    raise exception 'This session already has a table.';
+  end if;
   insert into public.table_rooms (owner_id, name, run_id, campaign_title)
   values (owner, room_name, p_run, left(coalesce(p_title, ''), 200))
   returning id into result;
@@ -123,12 +127,12 @@ $$;
 create function public.list_table_rooms()
 returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(entry order by ord, name), '[]'::jsonb) from (
-    select 0 as ord, r.name, jsonb_build_object('id', r.id, 'name', r.name, 'role', 'dm',
+    select 0 as ord, r.name, jsonb_build_object('id', r.id, 'name', r.name, 'role', 'dm', 'runId', r.run_id,
       'campaignTitle', r.campaign_title, 'playing', r.playing, 'heroName', null) as entry
     from public.table_rooms r
     where r.owner_id = auth.uid()
     union all
-    select 1, r.name, jsonb_build_object('id', r.id, 'name', r.name, 'role', 'player',
+    select 1, r.name, jsonb_build_object('id', r.id, 'name', r.name, 'role', 'player', 'runId', null,
       'campaignTitle', r.campaign_title, 'playing', r.playing,
       'heroName', (select c.sheet->'identity'->>'name' from public.campaign_characters c
                    where c.room_id = r.id and c.player_id = m.user_id and c.status = 'accepted'))
@@ -177,6 +181,9 @@ returns void language plpgsql security definer set search_path = '' as $$
 declare
   member uuid := auth.uid();
 begin
+  -- Room first, as everywhere else (room, hero, member), so a leave never deadlocks a DM action.
+  perform 1 from public.table_rooms where id = p_room for update;
+  if member is null or not found then return; end if;
   delete from public.table_room_members where room_id = p_room and user_id = member;
   if not found then return; end if;
   update public.campaign_characters set player_id = null

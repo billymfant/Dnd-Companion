@@ -2,6 +2,8 @@
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { makePremade, premades } from '../src/data/companion-premades.js'
+import { validateSheet } from '../src/pages/companion-library.js'
 
 const db = new PGlite()
 await db.exec(`
@@ -58,6 +60,12 @@ const room = (await db.query('select create_table_room($1,$2,$3,$4) as id', ['Fr
 const mine = (await db.query('select read_table_room($1) as r', [room])).rows[0].r
 assert.equal(mine.role, 'dm'); assert.equal(mine.playing, false); assert.equal(mine.shareSheets, true)
 assert.equal(mine.heroes.length, 2); assert.ok(mine.invite.token); assert.ok(mine.heroes[0].sheet)
+// The DM's list says which session each table plays; a session gets one table.
+const listed = (await db.query('select list_table_rooms() as r')).rows[0].r
+assert.equal(listed.find((entry) => entry.id === room).runId, R3)
+assert.equal(listed.find((entry) => entry.name === 'Old Campaign').runId, R1)
+await fail('select create_table_room($1,$2,$3,$4)', ['Again', R3, 'The Hangover', '[]'], /This session already has a table\./)
+await fail('select create_table_room($1,$2,$3,$4)', ['Again', R1, 'Old Campaign', '[]'], /This session already has a table\./)
 
 // Join
 await as('authenticated', ana)
@@ -66,6 +74,8 @@ assert.equal((await db.query('select join_table_room($1,$2) as id', [mine.invite
 assert.equal((await db.query('select join_table_room($1,$2) as id', [mine.invite.token, 'Ana'])).rows[0].id, room, 'joining twice is harmless')
 const seen = (await db.query('select read_table_room($1) as r', [room])).rows[0].r
 assert.equal(seen.role, 'player'); assert.equal(seen.invite, undefined); assert.equal(seen.runId, undefined)
+const memberList = (await db.query('select list_table_rooms() as r')).rows[0].r
+assert.ok(memberList.length > 0 && memberList.every((entry) => entry.role === 'player' && entry.runId === null), 'players never see the session')
 
 // Outsiders and bad tokens
 await as('authenticated', '')
@@ -88,6 +98,18 @@ await fail('select offer_room_hero($1,$2)', [room, sheet('Anon')], /permission d
 await fail('select save_campaign_character($1,$2,$3)', [room, 1, sheet('Anon')], /permission denied/)
 await as('authenticated', dm)
 await fail('select valid_player_view($1)', [{ kind: 'scene', title: 'T' }], /permission denied/)
+await fail('select valid_room_sheet($1)', [sheet('T')], /permission denied/)
+await as('anon', null)
+await fail('select valid_room_sheet($1)', [sheet('T')], /permission denied/)
+
+// Every sheet the app makes passes the room check; remote pictures and broken shapes do not.
+await db.exec('reset role')
+const appSheet = (premade) => validateSheet(makePremade(premade)).sheet
+const roomCheck = async (value) => (await db.query('select valid_room_sheet($1) as ok', [value])).rows[0].ok
+for (const premade of premades) assert.equal(await roomCheck(appSheet(premade)), true, premade.id)
+const pictured = appSheet(premades[0])
+assert.equal(await roomCheck({ ...pictured, identity: { ...pictured.identity, avatarUrl: 'data:image/png;base64,AAAA', bannerUrl: '' } }), true)
+assert.equal(await roomCheck({ ...pictured, identity: { ...pictured.identity, avatarUrl: null } }), true)
 
 // Expired invite
 await db.exec('reset role'); await db.query("update table_rooms set invite_expires = now() - interval '1 minute' where id = $1", [room])
@@ -170,6 +192,24 @@ await as('authenticated', ana)
 await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, { ...cur.sheet, level: 2 }], /advancement/i)
 await db.query('select save_campaign_character($1,$2,$3)', [iona, cur.revision, { ...cur.sheet, notes: 'hi' }])
 await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, cur.sheet], /changed/i)
+// A malformed sheet or a remote picture is refused before anyone else reads it.
+await db.exec('reset role'); ({ rows: [cur] } = await row())
+const withIdentity = (change) => ({ ...cur.sheet, identity: { ...cur.sheet.identity, ...change } })
+const badSheets = [
+  { ...cur.sheet, conditions: 'boom' }, { ...cur.sheet, conditions: { a: 1 } }, { ...cur.sheet, hp: 'x' }, { ...cur.sheet, hp: [] },
+  { ...cur.sheet, identity: 'x' }, (({ identity: _i, ...rest }) => rest)(cur.sheet),
+  withIdentity({ name: '' }), withIdentity({ name: '   ' }), withIdentity({ name: 7 }), withIdentity({ name: 'n'.repeat(81) }),
+  withIdentity({ avatarUrl: 'http://tracker.example/p.gif' }), withIdentity({ avatarUrl: 'https://tracker.example/p.gif' }),
+  withIdentity({ bannerUrl: '//tracker.example/p.gif' }), withIdentity({ avatarUrl: '/art/hero.png' }), withIdentity({ avatarUrl: 5 }),
+  withIdentity({ bannerUrl: 'javascript:alert(1)' }),
+]
+await as('authenticated', ana)
+for (const bad of badSheets) {
+  await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, bad], /That character sheet cannot be saved\./)
+}
+await fail('select save_campaign_character($1,$2,$3)', [iona, cur.revision, ['not', 'a', 'sheet']], /That character sheet cannot be saved\./)
+await db.query('select save_campaign_character($1,$2,$3)', [iona, cur.revision,
+  withIdentity({ avatarUrl: 'data:image/webp;base64,AAAA', bannerUrl: '' })])
 await as('authenticated', dm); await db.query("select manage_room_hero($1,'award')", [iona])
 await db.exec('reset role'); ({ rows: [cur] } = await row())
 await as('authenticated', ana); await db.query('select save_campaign_character($1,$2,$3)', [iona, cur.revision, { ...cur.sheet, level: 2 }])
@@ -177,10 +217,15 @@ await as('authenticated', ana); await db.query('select save_campaign_character($
 // Offers: only without a hero, private until accepted, go to the offerer
 await as('authenticated', ana); await fail('select offer_room_hero($1,$2)', [play, sheet('Extra')], /already have a hero/i)
 await as('authenticated', ben)
-for (const bad of [null, [], { name: 'No level' }, { level: 0 }, { level: 21 }, { level: 'one' }, { level: 1, blob: 'x'.repeat(300000) }]) {
-  await fail('select offer_room_hero($1,$2)', [play, bad], /That character cannot be offered/)
+for (const bad of [null, [], { name: 'No level' }, { level: 0 }, { level: 21 }, { level: 'one' }, { level: 1 },
+  ...badSheets.map((bad) => ({ ...bad, level: 1 }))]) {
+  await fail('select offer_room_hero($1,$2)', [play, bad], /That character cannot be offered\./)
 }
-const offer = (await db.query('select offer_room_hero($1,$2) as id', [play, sheet('Lark')])).rows[0].id
+await fail('select offer_room_hero($1,$2)', [play, { ...sheet('Big'), blob: 'x'.repeat(300000) }],
+  /That character is too large to share\. Remove its portrait or banner and try again\./)
+// A real premade, as the app sends it, is accepted.
+const lark = appSheet(premades[1])
+const offer = (await db.query('select offer_room_hero($1,$2) as id', [play, { ...lark, identity: { ...lark.identity, name: 'Lark' } }])).rows[0].id
 await fail('select offer_room_hero($1,$2)', [play, sheet('Mara')], /already/i)
 await as('authenticated', dm)
 await fail("select manage_room_hero($1,'assign',$2)", [kestrel, ben], /That player already has a hero at this table/)
@@ -206,9 +251,21 @@ assert.equal((await db.query('select read_table_room($1) as r', [play])).rows[0]
 await as('authenticated', stranger); await fail('select join_table_room($1,$2)', [before, 'S'], /invite/i)
 await as('authenticated', dm)
 await fail("select manage_table_room($1,'remove_member',$2)", [play, JSON.stringify('not-a-uuid')], /unavailable/i)
+await db.exec('reset role'); await db.query("update table_rooms set invite_expires = now() + interval '1 hour' where id = $1", [play])
+await as('authenticated', dm)
+const beforeRemove = (await db.query('select read_table_room($1) as r', [play])).rows[0].r.invite
 await db.query("select manage_table_room($1,'remove_member',$2)", [play, JSON.stringify(ben)])
 r = (await db.query('select read_table_room($1) as r', [play])).rows[0].r
 assert.equal(r.heroes.find((h) => h.id === offer).holder, null, 'a removed player frees their hero')
+assert.notEqual(r.invite.token, beforeRemove.token, 'removing a player replaces the invite')
+assert.ok(new Date(r.invite.expiresAt) - Date.now() > 6 * 24 * 3600e3, 'the new invite runs for a week')
+assert.deepEqual(r.members.map((m) => m.userId), [ana], 'the other players stay')
+await as('authenticated', ben)
+await fail('select join_table_room($1,$2)', [beforeRemove.token, 'Ben'], /This invite is no longer valid\./)
+await fail('select read_table_room($1)', [play], /unavailable/i)
+await as('authenticated', ana)
+assert.equal((await db.query('select read_table_room($1) as r', [play])).rows[0].r.role, 'player')
+await as('authenticated', dm)
 await as('authenticated', ana); await fail("select manage_table_room($1,'start')", [play], /unavailable/i)
 await as('authenticated', dm); await db.query("select manage_table_room($1,'delete')", [play])
 await fail('select read_table_room($1)', [play], /unavailable/i)
