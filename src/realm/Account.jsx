@@ -4,6 +4,7 @@ import { supabase, isLocalPreview, isSupabaseConfigured } from '../lib/supabase.
 import { useAuth } from './AuthProvider.jsx'
 import { Field, Notice, RealmHeader, PageHeading } from './components.jsx'
 import { friendlyError } from './api.js'
+import { pendingInvite, returnPathAllowed } from '../dm/rooms.js'
 
 export default function Account() {
   const [params] = useSearchParams()
@@ -17,10 +18,12 @@ export default function Account() {
   const [message, setMessage] = useState('')
   const location = useLocation()
   const requestedPath = location.state?.from
-  const campaignReturn = typeof requestedPath === 'string' &&
-    /^\/campaign-characters(?:\/(?:claim|[a-f0-9-]{36}))?(?:\?run=[a-f0-9-]{36})?(?:#[a-f0-9-]{36})?$/i.test(requestedPath)
-  const from = requestedPath === '/dm-helper' || requestedPath?.startsWith('/realm') || campaignReturn ? requestedPath : '/realms'
-  if (ready && user && !recovery) return <Navigate to={from} replace />
+  if (ready && user && !recovery) {
+    const invite = pendingInvite()
+    const from = invite ? `/tables/join#${invite}` : returnPathAllowed(requestedPath) ? requestedPath
+      : isLocalPreview ? '/realms' : '/tables' // The local preview has realms but no tables.
+    return <Navigate to={from} replace />
+  }
   const actualMode = recovery ? 'recovery' : mode
   const previewLogin = isLocalPreview && actualMode === 'login'
   async function submit(e) {

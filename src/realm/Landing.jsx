@@ -36,6 +36,7 @@ export default function MainMenu() {
             </li>)}
           </ul>
         </nav>
+        {isSupabaseConfigured && <Link to="/tables" className="sr-text-button">My tables</Link>}
         {isSupabaseConfigured && <Link to={user ? '/realms' : '/account'} className="sr-text-button">AI realms: play online with an AI dungeon master</Link>}
         <p className="sr-menu-note">Characters and sessions are saved in this browser, on this device.</p>
       </div>

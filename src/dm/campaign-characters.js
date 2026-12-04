@@ -90,8 +90,6 @@ async function rpc(name, args) {
   return data
 }
 
-export const listCampaignCharacters = (runId) => rpc('list_campaign_characters', { p_run: runId ?? null })
-export const manageCampaignCharacter = (id, action) => rpc('manage_campaign_character', { p_id: id, p_action: action })
 export function saveCampaignCharacter(row, next) {
   const { sheet, error } = validateSheet(next)
   if (error) throw new Error(error)

@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../realm/AuthProvider.jsx'
+import { RealmHeader } from '../realm/components.jsx'
+import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
+import {
+  forgetInvite, joinMessage, joinTableRoom, leaveTableRoom, listTableRooms, lobbyState, peekTableRoom,
+  readTableRoom, rememberInvite,
+} from '../dm/rooms.js'
+import { readSharedLink } from '../dm/table-sharing.js'
+import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
+import RoomHeroSheet from './RoomHeroSheet.jsx'
+import { Lobby, TableView } from './TableRoomParts.jsx'
+
+const POLL_MS = 2500
+const INVITE_GONE = 'This invite is no longer valid. Ask your DM for a new one.'
+const COPY_SAVED = 'Saved to your characters on this device. The copy does not change with the table.'
+const TABS = [['lobby', 'Lobby'], ['hero', 'My hero'], ['table', 'Table']]
+
+// /tables, /tables/join#<token> and /tables/:id for signed-in players.
+export default function TableRoom() {
+  const { user, ready } = useAuth()
+  const { id } = useParams()
+  const location = useLocation()
+  const joining = location.pathname === '/tables/join'
+  const token = joining ? readSharedLink(location.hash) : null
+  const from = location.pathname + location.search + location.hash
+  const available = isSupabaseConfigured && !isLocalPreview
+
+  // A signed-out player keeps the invite through sign-up and email confirmation.
+  useEffect(() => { if (available && ready && !user && token) rememberInvite(token) }, [available, ready, user, token])
+
+  return <div className="sr-app">
+    <RealmHeader back={id ? '/tables' : '/menu'} />
+    {!available ? <main className="sr-main"><p>Tables are available on the hosted app.</p></main> :
+      !ready ? <main className="sr-main"><p role="status">Opening your tables…</p></main> :
+      !user ? <SignIn from={from} /> :
+      joining ? <JoinTable key={token} token={token} name={user.user_metadata?.display_name ?? ''} /> :
+      id ? <Room key={`${user.id}:${id}`} id={id} from={from} /> :
+      <MyTables key={user.id} />}
+  </div>
+}
+
+function SignIn({ from }) {
+  return <main className="sr-main space-y-3">
+    <h1 className="text-3xl text-gold">Your tables</h1>
+    <Link className="sr-button" to="/account" state={{ from }}>Sign in to continue</Link>
+  </main>
+}
+
+function JoinTable({ token, name: accountName }) {
+  const navigate = useNavigate()
+  const [peek, setPeek] = useState(undefined)
+  const [name, setName] = useState(accountName.slice(0, 60))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  function fail(failure) {
+    forgetInvite()
+    setError(joinMessage(failure))
+  }
+
+  useEffect(() => {
+    let active = true
+    if (!token) { fail(new Error(INVITE_GONE)); return undefined }
+    peekTableRoom(token).then((next) => {
+      if (!active) return
+      if (next) setPeek(next)
+      else fail(new Error(INVITE_GONE))
+    }, (failure) => { if (active) fail(failure) })
+    return () => { active = false }
+  }, [token])
+
+  async function join(event) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const id = await joinTableRoom(token, name.trim())
+      forgetInvite()
+      navigate(`/tables/${id}`, { replace: true })
+    } catch (failure) {
+      fail(failure)
+      setBusy(false)
+    }
+  }
+
+  return <main className="sr-main space-y-4">
+    {error ? <>
+      <h1 className="text-3xl text-gold">Join a table</h1>
+      <p role="alert">{error}</p>
+      <Link className="sr-button" to="/tables">My tables</Link>
+    </> : !peek ? <p role="status">Opening the invite…</p> : <>
+      <h1 className="text-3xl text-gold">{`Join ${peek.name}?`}</h1>
+      <form className="space-y-3" onSubmit={join}>
+        <label className="sr-field">Your name
+          <input value={name} maxLength={60} required autoComplete="nickname" onChange={(event) => setName(event.target.value)} />
+        </label>
+        <button className="sr-button" disabled={busy}>Join table</button>
+      </form>
+    </>}
+  </main>
+}
+
+function MyTables() {
+  const [rooms, setRooms] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let active = true
+    listTableRooms().then((next) => { if (active) setRooms(next ?? []) },
+      () => { if (active) setError('Could not load your tables. Try again.') })
+    return () => { active = false }
+  }, [])
+  return <main className="sr-main space-y-4">
+    <h1 className="text-3xl text-gold">My tables</h1>
+    {error ? <p role="alert">{error}</p> : !rooms ? <p role="status">Loading your tables…</p> :
+      rooms.length === 0 ? <p>Open the invite link from your DM to join a table.</p> :
+      <ul className="cl-list">{rooms.map((room) => <li className="cl-card" key={room.id}>
+        <h2 className="text-xl"><Link to={`/tables/${room.id}`}>{room.name}</Link></h2>
+        {room.campaignTitle && <p>{room.campaignTitle}</p>}
+        <p className="text-muted">{room.role === 'dm' ? 'You run this table' : room.heroName ? `Your hero: ${room.heroName}` : 'No hero yet'}</p>
+      </li>)}</ul>}
+  </main>
+}
+
+const heroRow = (room, hero) => ({ id: hero.id, hero_id: hero.heroId, sheet: hero.sheet, revision: hero.revision,
+  level_awarded: hero.levelAwarded, campaign_title: room.campaignTitle })
+
+// Answers that will not change by asking again; anything else is a dropped connection.
+function readFailure(failure) {
+  const message = String(failure?.message ?? '').trim()
+  return message === 'Sign in to open this table.' ? 'signed-out' : message === 'Table unavailable.' ? 'unavailable' : 'offline'
+}
+
+function Room({ id, from }) {
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [room, setRoom] = useState(null)
+  const [status, setStatus] = useState('loading')
+  const [tab, setTab] = useState(null)
+  const reload = useRef(async () => {})
+
+  useEffect(() => {
+    let active = true
+    let timer
+    let latest = 0
+    async function refresh() {
+      const request = ++latest
+      window.clearTimeout(timer)
+      let again = true
+      try {
+        const next = await readTableRoom(id)
+        if (active && request === latest) { setRoom(next); setStatus('ok') }
+      } catch (failure) {
+        const kind = readFailure(failure)
+        again = kind === 'offline'
+        if (active && request === latest) setStatus(kind)
+      } finally {
+        if (active && request === latest && again) timer = window.setTimeout(refresh, POLL_MS)
+      }
+    }
+    reload.current = refresh
+    refresh()
+    return () => { active = false; window.clearTimeout(timer) }
+  }, [id])
+
+  const onChanged = () => reload.current()
+  if (status === 'signed-out') return <SignIn from={from} />
+  if (status === 'unavailable') return <main className="sr-main space-y-3">
+    <p role="alert">This table is unavailable to your account.</p>
+    <Link className="sr-button" to="/tables">My tables</Link>
+  </main>
+  const reconnecting = status === 'offline' && <p role="status">Reconnecting…</p>
+  if (!room) return <main className="sr-main">{reconnecting || <p role="status">Opening the table…</p>}</main>
+
+  const heroId = params.get('hero')
+  if (heroId) {
+    const hero = room.heroes.find((entry) => entry.id === heroId)
+    const back = `/tables/${id}`
+    if (!hero?.sheet) return <main className="sr-main space-y-3">
+      <p>This character is unavailable to your account.</p>
+      <Link className="sr-button" to={back}>{`Back to ${room.name}`}</Link>
+    </main>
+    const editable = hero.status === 'accepted' && (hero.mine || room.role === 'dm')
+    return <>{reconnecting}<RoomHeroSheet row={heroRow(room, hero)} readOnly={!editable} back={back}
+      backLabel={`Back to ${room.name}`} onSaved={onChanged} /></>
+  }
+
+  const shown = tab ?? (room.playing ? 'table' : 'lobby')
+  const { mine } = lobbyState(room)
+  async function leave() {
+    await leaveTableRoom(room.id)
+    navigate('/tables', { replace: true })
+  }
+  return <>
+    <div className="sr-main pb-0 space-y-3">
+      <p className="text-sm text-muted">{room.campaignTitle}</p>
+      <h1 className="text-3xl text-gold">{room.name}</h1>
+      {reconnecting}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Table sections">
+        {TABS.map(([key, label]) => <button key={key} type="button" className="dm-control"
+          aria-pressed={shown === key} onClick={() => setTab(key)}>{label}</button>)}
+      </div>
+    </div>
+    {shown === 'lobby' ? <Lobby room={room} onChanged={onChanged} onLeave={leave} /> :
+      shown === 'table' ? <TableView view={room.view} /> :
+      mine?.sheet ? <MyHero room={room} hero={mine} onSaved={onChanged} /> :
+      <main className="sr-main pt-6"><p>Take a hero in the lobby first.</p></main>}
+  </>
+}
+
+function MyHero({ room, hero, onSaved }) {
+  const [notice, setNotice] = useState(null)
+  function saveCopy(sheet) {
+    try {
+      writeLibrary(addEntry(readLibrary(), sheet).entries)
+      setNotice({ text: COPY_SAVED })
+    } catch {
+      setNotice({ text: 'Could not save on this device. Free some browser storage and try again.', error: true })
+    }
+  }
+  return <RoomHeroSheet row={heroRow(room, hero)} back="/tables" backLabel="My tables" onSaved={onSaved} notice={notice}>
+    {(sheet) => <button type="button" className="sr-button" onClick={() => saveCopy(sheet)}>Save a copy to my library</button>}
+  </RoomHeroSheet>
+}
+
+// The old shared-character pages point here now.
+export function CampaignCharactersMoved() {
+  return <div className="sr-app">
+    <RealmHeader back="/menu" />
+    <main className="sr-main space-y-3">
+      <p>Shared characters now live in your table. Ask your DM for the table link.</p>
+      <Link className="sr-button" to="/tables">My tables</Link>
+    </main>
+  </div>
+}

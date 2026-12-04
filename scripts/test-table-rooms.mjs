@@ -6,7 +6,7 @@ import { startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { startRun, updateRun } from '../src/data/high-forest.js'
 import {
   forgetInvite, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, rememberInvite,
-  roomRows, roomSyncEnabled,
+  returnPathAllowed, roomRows, roomSyncEnabled,
 } from '../src/dm/rooms.js'
 import { publishTargets } from '../src/dm/table-sharing.js'
 
@@ -83,4 +83,18 @@ test('a view is published to the room, the anonymous link, or both', () => {
   assert.deepEqual(publishTargets({ roomId: 'r', anonymous: false }), ['room'])
   assert.deepEqual(publishTargets({ roomId: null, anonymous: true }), ['link'])
   assert.deepEqual(publishTargets({ roomId: null, anonymous: false }), [])
+})
+test('only known in-app paths are accepted as a sign-in return path', () => {
+  const id = '11111111-1111-4111-8111-111111111111'
+  for (const ok of ['/dm-helper', '/realms', '/tables', `/tables/join#${id}`, `/tables/${id}`, `/tables/${id}?hero=${id}`])
+    assert.equal(returnPathAllowed(ok), true, ok)
+  for (const bad of ['//evil.test', 'https://evil.test', '/tables/../account', `/tables/join#${id}x`, `/tables/${id}?next=//evil.test`, undefined])
+    assert.equal(returnPathAllowed(bad), false, String(bad))
+})
+test('a remembered invite is skipped quietly when storage is blocked', () => {
+  const blocked = { getItem() { throw new Error('blocked') }, setItem() { throw new Error('blocked') }, removeItem() { throw new Error('blocked') } }
+  assert.doesNotThrow(() => rememberInvite('11111111-1111-4111-8111-111111111111', blocked))
+  assert.equal(pendingInvite(blocked), null)
+  assert.doesNotThrow(() => forgetInvite(blocked))
+  assert.equal(pendingInvite(undefined), null)
 })

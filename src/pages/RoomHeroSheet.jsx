@@ -1,93 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CharacterSheet, EditCharacterProfile } from './Companion.jsx'
 import { SheetTracker } from '../components/CompanionSheetPages.jsx'
 import { ABILITIES } from '../lib/dnd.js'
 import { CLASSES_BY_KEY } from '../data/srd/classes.js'
-import { useAuth } from '../realm/AuthProvider.jsx'
-import { RealmHeader } from '../realm/components.jsx'
-import { advanceCampaignSheet, listCampaignCharacters, manageCampaignCharacter, saveCampaignCharacter } from '../dm/campaign-characters.js'
-import { readSharedLink } from '../dm/table-sharing.js'
+import { advanceCampaignSheet, saveCampaignCharacter } from '../dm/campaign-characters.js'
 
-export default function CampaignCharacters() {
-  const { user, ready } = useAuth()
-  const { id } = useParams()
-  const location = useLocation()
-  const from = location.pathname + location.search + location.hash
-  const claim = location.pathname.endsWith('/claim')
-  const run = new URLSearchParams(location.search).get('run')
-  return <div className="sr-app">
-    <RealmHeader back="/companion" />
-    {!ready ? <main className="sr-main"><p role="status">Opening campaign characters…</p></main> :
-      !user ? <main className="sr-main space-y-3">
-        <h1 className="text-3xl text-gold">Campaign Characters</h1>
-        <Link className="sr-button" to="/account" state={{ from }}>Sign in to continue</Link>
-      </main> :
-      claim ? <ClaimCharacter token={readSharedLink(location.hash)} /> :
-      <CampaignLibrary key={`${user.id}:${id ?? ''}:${run ?? ''}`} id={id} run={run} />}
-  </div>
+// One table hero's sheet. `row` is the snake_case room row ({ id, hero_id, sheet, revision, level_awarded }).
+// Edits show at once and are saved in order against the row's revision; a failed save shows its message,
+// drops the rest of that batch and asks the room to reload (`onSaved` runs after every save settles).
+// `children` may be a function of the sheet on screen, for actions that need the latest edits.
+export default function RoomHeroSheet({ row, readOnly = false, back, backLabel, onSaved, notice, children }) {
+  if (readOnly) return <CharacterSheet sheet={row.sheet} back={back} backLabel={backLabel} notice={notice}>
+    {typeof children === 'function' ? children(row.sheet) : children}
+  </CharacterSheet>
+  return <HeroEditor key={row.id} row={row} back={back} backLabel={backLabel} onSaved={onSaved} notice={notice}>{children}</HeroEditor>
 }
 
-function ClaimCharacter({ token }) {
-  const navigate = useNavigate()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  async function claim() {
-    setBusy(true)
-    setError('')
-    try {
-      const id = await manageCampaignCharacter(token, 'claim')
-      navigate(`/campaign-characters/${id}`, { replace: true })
-    } catch { setError('This claim link is unavailable. It may have expired or already been used.') }
-    finally { setBusy(false) }
-  }
-  return <main className="sr-main space-y-4">
-    <h1 className="text-3xl text-gold">Join your campaign</h1>
-    <p>Use the private link from your DM to claim the character assigned to you.</p>
-    {token ? <button className="sr-button" type="button" disabled={busy} onClick={claim}>Claim character</button> :
-      <p role="alert">This claim link is incomplete. Ask your DM for a new one.</p>}
-    {error && <p role="alert">{error}</p>}
-  </main>
-}
-
-function CampaignLibrary({ id, run }) {
-  const [rows, setRows] = useState(null)
+function HeroEditor({ row: polled, back, backLabel, onSaved, notice, children }) {
+  const [row, setRow] = useState(polled)
   const [error, setError] = useState('')
   const [optimistic, setOptimistic] = useState(null)
   const displayed = useRef(null)
-  const current = useRef(null)
+  const current = useRef(polled)
   const queue = useRef(Promise.resolve())
   const pending = useRef(0)
-  const version = useRef(0)
   const failedBatch = useRef(0)
+  const settled = useRef(onSaved)
+  settled.current = onSaved
 
   function receive(next) {
     current.current = next
-    setRows(next)
+    setRow(next)
   }
 
+  // The room keeps polling; a polled row is taken only between saves and never older than the one held.
   useEffect(() => {
-    let active = true
-    let timer
-    async function refresh() {
-      try {
-        const requestVersion = version.current
-        if (!pending.current) {
-          const next = await listCampaignCharacters(run)
-          if (active && requestVersion === version.current && !pending.current) receive(next)
-        }
-      } catch {
-        if (active) setError('Could not load campaign characters. Retrying…')
-      } finally {
-        if (active) timer = window.setTimeout(refresh, 2500)
-      }
-    }
-    refresh()
-    return () => { active = false; window.clearTimeout(timer) }
-  }, [run])
+    if (!pending.current && polled.revision >= current.current.revision) receive(polled)
+  }, [polled])
 
   function save(update) {
-    const visible = displayed.current ?? current.current?.find((entry) => entry.id === id)?.sheet
+    const visible = displayed.current ?? current.current?.sheet
     try {
       if (visible) {
         displayed.current = update(visible)
@@ -98,39 +50,34 @@ function CampaignLibrary({ id, run }) {
       return Promise.resolve(false)
     }
     pending.current++
-    version.current++
     const batch = failedBatch.current
     const operation = queue.current.then(async () => {
       if (batch !== failedBatch.current) return false
-      const row = current.current?.find((entry) => entry.id === id)
-      if (!row) return false
-      const sheet = update(row.sheet)
-      const revision = await saveCampaignCharacter(row, sheet)
-      receive(current.current.map((item) => item.id === id ? { ...item, revision, sheet,
-        level_awarded: sheet.level === row.sheet.level && row.level_awarded } : item))
+      const saved = current.current
+      const sheet = update(saved.sheet)
+      const revision = await saveCampaignCharacter(saved, sheet)
+      receive({ ...saved, revision, sheet, level_awarded: sheet.level === saved.sheet.level && saved.level_awarded })
       setError('')
       return true
-    }).catch(async (failure) => {
+    }).catch((failure) => {
       failedBatch.current++
       setError(failure.message)
-      try { receive(await listCampaignCharacters(run)) } catch { /* The next poll will retry. */ }
       return false
     }).finally(() => {
       if (--pending.current === 0) {
         displayed.current = null
         setOptimistic(null)
       }
+      settled.current?.()
     })
     queue.current = operation
     return operation
   }
 
-  const row = rows?.find((entry) => entry.id === id)
-  const sheet = optimistic ?? row?.sheet
-  if (row) return <CharacterSheet sheet={sheet} back={run ? `/dm-helper?run=${run}` : '/campaign-characters'}
-    backLabel={run ? 'Return to your session' : 'My Campaign Characters'}
+  const sheet = optimistic ?? row.sheet
+  return <CharacterSheet sheet={sheet} back={back} backLabel={backLabel} notice={notice}
     editor={<>
-      <p>{row.campaign_title} · Shared campaign character</p>
+      <p>{row.campaign_title ? `${row.campaign_title} · ` : ''}Shared campaign character</p>
       {error && <p role="alert">{error}</p>}
       <EditCharacterProfile key={row.id} identity={sheet.identity}
         onSave={(patch) => save((sheet) => ({ ...sheet, identity: { ...sheet.identity, ...patch } }))} />
@@ -140,18 +87,9 @@ function CampaignLibrary({ id, run }) {
         <ol>{sheet.campaignAdvancement.map(({ level, notes }) => <li key={level}>Level {level}{notes && ` · ${notes}`}</li>)}</ol>
       </details>}
     </>}
-    tracker={sheet.hp && <SheetTracker sheet={sheet} onChange={(update) => { void save(update) }} />} />
-
-  return <main className="sr-main space-y-4">
-    <h1 className="text-3xl text-gold">My Campaign Characters</h1>
-    {error && <p role="alert">{error}</p>}
-    {!rows ? <p role="status">Loading your characters…</p> : id ? <p>This character is unavailable to your account.</p> :
-      rows.length === 0 ? <p>Open the private claim link from your DM to add a campaign character here.</p> :
-      <ul className="cl-list">{rows.map((entry) => <li className="cl-card" key={entry.id}>
-        <h2><Link to={`/campaign-characters/${entry.id}`}>{entry.sheet.identity.name}</Link></h2>
-        <p>{entry.campaign_title} · Level {entry.sheet.level} {entry.sheet.class}</p>
-      </li>)}</ul>}
-  </main>
+    tracker={sheet.hp && <SheetTracker sheet={sheet} onChange={(update) => { void save(update) }} />}>
+    {typeof children === 'function' ? children(sheet) : children}
+  </CharacterSheet>
 }
 
 function Advancement({ sheet, onSave }) {

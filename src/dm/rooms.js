@@ -64,12 +64,25 @@ export function lobbyState(room) {
 
 export const inviteLink = (token, origin) => `${origin}/tables/join#${token}`
 
-export const rememberInvite = (token, storage = globalThis.localStorage) => storage.setItem(INVITE_KEY, token)
-export const forgetInvite = (storage = globalThis.localStorage) => storage.removeItem(INVITE_KEY)
-export function pendingInvite(storage = globalThis.localStorage) {
-  const value = storage.getItem(INVITE_KEY)
-  return value ? readSharedLink('#' + value) : null
+// Storage can be blocked (private mode); an invite that cannot be remembered is simply not remembered.
+export function rememberInvite(token, storage = globalThis.localStorage) {
+  try { storage.setItem(INVITE_KEY, token) } catch { /* Nothing to remember on this device. */ }
 }
+export function forgetInvite(storage = globalThis.localStorage) {
+  try { storage.removeItem(INVITE_KEY) } catch { /* Nothing was remembered. */ }
+}
+export function pendingInvite(storage = globalThis.localStorage) {
+  try {
+    const value = storage.getItem(INVITE_KEY)
+    return value ? readSharedLink('#' + value) : null
+  } catch { return null }
+}
+
+// Where a sign-in may send the player back to: only known in-app screens.
+const UUID = '[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}'
+const RETURN_PATH = new RegExp(`^/(?:dm-helper|tables|tables/join#${UUID}|tables/${UUID}(?:\\?hero=${UUID})?)$`, 'i')
+export const returnPathAllowed = (path) =>
+  typeof path === 'string' && (RETURN_PATH.test(path) || /^\/realm[\w/-]*$/.test(path))
 
 const JOIN_FALLBACK = 'Could not join this table. Try again.'
 export function joinMessage(error) {
