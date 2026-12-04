@@ -343,7 +343,7 @@ function ForestRun({ run, scene, onChange }) {
   return <div className="grid gap-3">
     <LiveTableShare runId={run.id} scene={{ campaignTitle: campaign.title, title: scene.title,
       readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} />
-    <SessionWorkspace runId={run.id} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
+    <SessionWorkspace runId={run.id} roomId={run.roomId ?? null} onRoom={(roomId) => onChange({ roomId })} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
     onPartySync={(campaignSheets) => onChange({ campaignSheets })}
     party={run.party} onHeroUpdate={(heroUpdate) => onChange({ heroUpdate })}
     combat={run.combat} onCombat={(combat) => onChange({ combat })}

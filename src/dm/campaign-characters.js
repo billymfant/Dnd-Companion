@@ -90,12 +90,6 @@ async function rpc(name, args) {
   return data
 }
 
-export const seedCampaignCharacters = (runId, title, party) =>
-  rpc('seed_campaign_characters', { p_run: runId, p_title: title, p_party: party.flatMap((hero) => {
-    const sheet = campaignSheetFromHero(hero)
-    return sheet ? [{ id: hero.id, sheet }] : []
-  }) })
-
 export const listCampaignCharacters = (runId) => rpc('list_campaign_characters', { p_run: runId ?? null })
 export const manageCampaignCharacter = (id, action) => rpc('manage_campaign_character', { p_id: id, p_action: action })
 export function saveCampaignCharacter(row, next) {

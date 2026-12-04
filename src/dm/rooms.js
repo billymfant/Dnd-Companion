@@ -37,7 +37,7 @@ export const offerRoomHero = (roomId, sheet) => rpc('offer_room_hero', { p_room:
 export function roomRows(room) {
   return (room?.heroes ?? []).filter((hero) => hero.status === 'accepted' && hero.sheet)
     .map((hero) => ({ id: hero.id, hero_id: hero.heroId, sheet: hero.sheet, revision: hero.revision,
-      level_awarded: hero.levelAwarded, claimed: hero.holder !== null }))
+      level_awarded: hero.levelAwarded, claimed: hero.holder != null }))
 }
 
 export const partyFromRoom = (room) => applyCampaignSheets([], roomRows(room))
@@ -49,8 +49,8 @@ export function lobbyState(room) {
   const accepted = heroes.filter((hero) => hero.status === 'accepted')
   return {
     mine, offer,
-    free: accepted.filter((hero) => hero.holder === null),
-    taken: accepted.filter((hero) => hero.holder !== null),
+    free: accepted.filter((hero) => hero.holder == null),
+    taken: accepted.filter((hero) => hero.holder != null),
     canTake: !mine && !offer,
     canRelease: Boolean(mine) && !room.playing,
     canOffer: !mine && !offer,

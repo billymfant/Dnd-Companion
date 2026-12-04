@@ -1,0 +1,96 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import DeleteControl from '../components/DeleteControl.jsx'
+import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
+import { useAuth } from '../realm/AuthProvider.jsx'
+import { field } from './PartyPanel.jsx'
+import { RoomInvite, RoomMembers, RoomOffers } from './RoomPanelParts.jsx'
+import { attachTableRoom, createTableRoom, manageTableRoom } from './rooms.js'
+
+const box = 'grid gap-3 rounded-lg border border-panel-2 bg-panel p-3'
+const TECHNICAL = /schema cache|could not find the function|violates|syntax|jwt|failed to fetch|network/i
+
+function plain(failure, fallback) {
+  const message = String(failure?.message ?? '')
+  if (/schema cache|could not find the function/i.test(message)) return 'Table rooms haven’t been set up on this deployment.'
+  return message && !TECHNICAL.test(message) ? message : fallback
+}
+
+// The DM's side of a table room: create or reattach it, invite players, manage who holds which hero.
+export default function RoomPanel({ roomId, runId, title, party, onRoom, shared }) {
+  const { user, ready } = useAuth()
+  const [name, setName] = useState(title ?? '')
+  const [pending, setPending] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const busy = Boolean(pending)
+  if (!isSupabaseConfigured || isLocalPreview) return null
+
+  async function run(key, fn, after) {
+    setPending(key)
+    setError('')
+    setNotice('')
+    try {
+      const result = await (after ? fn() : shared.act(fn))
+      if (after) await after(result)
+      return true
+    } catch (failure) {
+      setError(plain(failure, 'Could not update the table. Try again.'))
+      return false
+    } finally { setPending('') }
+  }
+
+  const room = shared.room
+  let body
+  if (!ready) body = <p role="status">Checking your sign-in…</p>
+  else if (!user) body = <Link className="sr-secondary justify-self-start" to="/account" state={{ from: '/dm-helper' }}>Sign in to invite players</Link>
+  else if (!roomId) body = <form className="grid gap-2" onSubmit={(event) => {
+    event.preventDefault()
+    run('create', () => createTableRoom(name.trim() || title, runId, title, party), (id) => onRoom(id))
+  }}>
+    <label className="grid gap-1 text-sm">Table name
+      <input className={field} value={name} maxLength={80} onChange={(event) => setName(event.target.value)} />
+    </label>
+    <button type="submit" className="dm-control justify-self-start" disabled={busy}>
+      {pending === 'create' ? 'Creating…' : 'Create a table room'}
+    </button>
+  </form>
+  else if (shared.missing) body = <>
+    <p>This table no longer exists.</p>
+    <button type="button" className="dm-control justify-self-start" onClick={() => onRoom(null)}>Disconnect this session</button>
+  </>
+  else if (!room) body = <p role="status">Opening the table…</p>
+  else if (room.runId !== runId) body = <>
+    <p>This table has moved on to {room.campaignTitle}.</p>
+    <button type="button" className="dm-control justify-self-start" disabled={busy}
+      onClick={() => run('attach', () => attachTableRoom(roomId, runId, title, party))}>
+      Use this session for the table again
+    </button>
+  </>
+  else body = <>
+    <RoomInvite room={room} busy={busy} run={run} onNotice={setNotice} />
+    <RoomMembers room={room} busy={busy} run={run} />
+    <RoomOffers room={room} busy={busy} run={run} />
+    <div className="flex flex-wrap items-center gap-3">
+      <button type="button" className="dm-control" disabled={busy}
+        onClick={() => run('playing', () => manageTableRoom(roomId, room.playing ? 'lobby' : 'start'))}>
+        {room.playing ? 'Back to lobby' : 'Start play'}
+      </button>
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={Boolean(room.shareSheets)} disabled={busy}
+          onChange={(event) => run('sheets', () => manageTableRoom(roomId, 'share_sheets', event.target.checked))} />
+        Players can see each other's sheets
+      </label>
+    </div>
+    <DeleteControl name={room.name} buttonClass="dm-control" className="flex flex-wrap items-center gap-2"
+      description="Players lose access to this table and its heroes. Your session stays on this device."
+      onDelete={() => run('delete', () => manageTableRoom(roomId, 'delete'), () => onRoom(null))} />
+  </>
+
+  return <section className={box} aria-label="Table room">
+    <h3 className="text-lg text-gold">{room && room.runId === runId ? room.name : 'Table room'}</h3>
+    {body}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+  </section>
+}

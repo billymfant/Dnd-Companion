@@ -64,3 +64,10 @@ test('a run remembers its room', () => {
   assert.equal(updateImportedRun(attached, { roomId: null }, pkg).roomId, null)
   assert.equal(updateRun(startRun(party), { roomId: 'r1' }).roomId, 'r1')
 })
+test('a QR matrix is square, deterministic and has finder corners', async () => {
+  const { qrMatrix } = await import('../src/dm/qr.js')
+  const m = qrMatrix('https://x.test/tables/join#11111111-1111-4111-8111-111111111111')
+  assert.ok(m.length >= 21); assert.ok(m.every((row) => row.length === m.length))
+  assert.deepEqual([m[0][0], m[0][6], m[6][0], m[3][3], m[1][1]], [true, true, true, true, false])
+  assert.deepEqual(m, qrMatrix('https://x.test/tables/join#11111111-1111-4111-8111-111111111111'))
+})

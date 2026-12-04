@@ -2,17 +2,18 @@ import { useEffect, useId, useRef } from 'react'
 import DMActionReference from '../components/DMActionReference.jsx'
 import { CombatTracker, DiceTray } from './TableTools.jsx'
 import PartyPanel from './PartyPanel.jsx'
-import useCampaignParty from './useCampaignParty.js'
+import RoomPanel from './RoomPanel.jsx'
+import useTableRoom from './useTableRoom.js'
 import { updatePartyState } from './party.js'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  runId, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
+  runId, roomId, onRoom, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
 }) {
   const id = useId()
   const heading = useRef(null)
   const previous = useRef({ tool, sceneTitle })
-  const shared = useCampaignParty({ runId, title, party, onSync: onPartySync })
+  const shared = useTableRoom({ roomId, runId, onSync: onPartySync })
 
   function syncVitals(changes) {
     if (!shared.rows.length) return
@@ -53,10 +54,13 @@ export default function SessionWorkspace({
     map,
     people,
     siege,
-    party: <PartyPanel party={party} shared={shared} onHeroUpdate={(heroUpdate) => {
-      syncVitals({ heroUpdate })
-      onHeroUpdate(heroUpdate)
-    }} />,
+    party: <div className="grid gap-4">
+      <RoomPanel roomId={roomId} runId={runId} title={title} party={party} onRoom={onRoom} shared={shared} />
+      <PartyPanel party={party} shared={shared} roomId={roomId} onHeroUpdate={(heroUpdate) => {
+        syncVitals({ heroUpdate })
+        onHeroUpdate(heroUpdate)
+      }} />
+    </div>,
     // One screen for a fight: the board on top, turn order and hit points under it.
     combat: <div className="grid gap-3">{board}<CombatTracker combat={combat} onCombat={(next) => {
       syncVitals({ combat: next })
@@ -75,7 +79,7 @@ export default function SessionWorkspace({
       <h2 ref={heading} tabIndex={-1}>{sceneTitle}</h2>
       <p className="text-sm text-muted">{party.map((hero) => `${hero.name} · Lv. ${hero.level}`).join(' / ')}</p>
     </header>
-    {shared.error && <p role="alert">{shared.error}</p>}
+    {roomId && shared.error && <p role="alert">{shared.error}</p>}
     <div className="dm-tool-strip" role="group" aria-label="Session tools">
       {tools.map(([key, label]) => <button key={key} type="button" className="dm-control"
         aria-pressed={tool === key} aria-controls={`${id}-${key}`} onClick={() => onTool(key)}>

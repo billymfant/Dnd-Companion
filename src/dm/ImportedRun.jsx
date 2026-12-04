@@ -298,7 +298,7 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
     <LiveTableShare runId={run.id} scene={!showOverview && {
       campaignTitle: pkg.title, title: scene.title, readAloud: scene.read_aloud, picture: art.picture,
     }} board={!showOverview && art.board && { board: art.board.url, saved: run.boards?.[art.board.id] }} />
-    <SessionWorkspace runId={run.id} title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
+    <SessionWorkspace runId={run.id} roomId={run.roomId ?? null} onRoom={(roomId) => change({ roomId })} title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
       onPartySync={(campaignSheets) => change({ campaignSheets })}
       tool={tool} onTool={setTool} party={run.party} onHeroUpdate={(heroUpdate) => change({ heroUpdate })}
       combat={run.combat} onCombat={(combat) => change({ combat })}
