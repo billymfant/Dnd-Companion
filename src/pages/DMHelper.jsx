@@ -17,7 +17,7 @@ import ForestSceneWorkspace, { ForestSceneMap } from '../components/ForestSceneW
 import { forestSceneArtUrl } from '../components/ForestSceneArt.jsx'
 import { campaign, restoreRuns, startRun, updateRun } from '../data/high-forest.js'
 import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
-import { artSummary, useCampaignArt } from '../dm/campaign-art.js'
+import { artSummary, findArt, useCampaignArt } from '../dm/campaign-art.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
@@ -40,10 +40,18 @@ export default function DMHelper() {
 
 function CampaignRunner({ storageKey, signedIn }) {
   const savedHeading = useRef(null)
+  const pageHeading = useRef(null)
   const [params, setParams] = useSearchParams()
   const activeId = params.get('run')
   const openInvites = params.get('invite') === '1'
-  const guestRunId = useLocation().state?.guestRunId
+  const { state: routeState } = useLocation()
+  const guestRunId = routeState?.guestRunId
+  useEffect(() => {
+    if (routeState?.fromPortal) {
+      window.scrollTo(0, 0)
+      pageHeading.current?.focus({ preventScroll: true })
+    }
+  }, [routeState])
   // Only resume the explicitly selected guest session when returning from invite sign-in.
   const [guestRun] = useState(() => {
     if (!signedIn || !activeId || !openInvites || guestRunId !== activeId) return null
@@ -307,31 +315,33 @@ function CampaignRunner({ storageKey, signedIn }) {
     } catch (error) { setTransferError(error.message) }
   }
 
+  const sessionActions = <>
+    <button type="button" className="dm-control" disabled={exporting} aria-busy={exporting} onClick={exportSession}>
+      {exporting ? 'Preparing backup…' : 'Export session'}
+    </button>
+    <button type="button" className="dm-control" onClick={() => {
+      setSetup('resume')
+      setTransferError('')
+      setActiveId(null)
+    }}>Session library</button>
+  </>
+
   return <div className="sr-app">
     <RealmHeader back="/menu" />
     <main className="dm-workspace space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl text-gold">Run a game</h1>
-        {(run || importedRun) && <div className="flex flex-wrap gap-2">
-          <button type="button" className="dm-control" disabled={exporting} onClick={exportSession}>
-            {exporting ? 'Preparing backup…' : 'Export session'}
-          </button>
-          <button className="dm-control" onClick={() => {
-          setSetup('resume')
-          setTransferError('')
-          setActiveId(null)
-        }}>← Session library</button></div>}
+      <header className={run || importedRun ? 'sr-only' : 'sr-workspace-heading'}>
+        <h1 tabIndex={-1} ref={pageHeading}>Run a game</h1>
       </header>
       {saveError && <p role="alert">Browser storage is unavailable. This session may be lost on reload.</p>}
       {transferError && <p role="alert">{transferError}</p>}
       {!run && !importedRun && <>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Session setup">
+        <div className="sr-workspace-tabs" role="group" aria-label="Session setup">
           {[['resume', 'Resume a session'], ['start', 'Start a game'], ['import', 'Import a campaign']].map(([key, label]) =>
             <button type="button" className="dm-control" key={key} aria-pressed={setup === key} onClick={() => setSetup(key)}>{label}</button>)}
         </div>
         <div hidden={setup !== 'import'}><CampaignLibrary onChange={setImported} /></div>
       </>}
-      {importedRun ? <ImportedRun key={importedRun.id} run={importedRun} openInvites={openInvites}
+      {importedRun ? <ImportedRun key={importedRun.id} run={importedRun} openInvites={openInvites} sessionActions={sessionActions}
         localPackage={findLocalCampaign(importedRun.campaignId) ?? importedRun.packageSnapshot}
         onChange={(changes, pkg) => saveImported(importedRuns.map((entry) => entry.id === importedRun.id ? updateImportedRun(entry, changes, pkg) : entry))} />
       : !run ? <>
@@ -372,7 +382,7 @@ function CampaignRunner({ storageKey, signedIn }) {
             <GuidedBuilder local realm={partyBuilder} userId={storageKey} onComplete={finishCharacter} />
           </Suspense>
         </section>}
-        {setup === 'start' && !building && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+        {setup === 'start' && !building && <div className="dm-session-setup">
         <section className={panel} aria-labelledby="dm-campaign">
           <h2 id="dm-campaign" className="text-xl text-gold">1. Choose a campaign</h2>
           <label className="grid max-w-lg gap-1">Campaign<select aria-label="Campaign" className={field} value={campaignId} onChange={(event) => {
@@ -390,6 +400,11 @@ function CampaignRunner({ storageKey, signedIn }) {
             {ready.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}{entry.levelMin > 0 ? ` · Levels ${entry.levelMin}–${entry.levelMax}` : ''}</option>)}
             <option value={campaign.id}>{campaign.title} · Level {campaign.level} (built-in example)</option>
           </select></label>
+          {localPackage && (() => {
+            const opening = localPackage.scenes[0]
+            const { picture } = findArt(art, localPackage.id, opening?.id)
+            return picture && <img className="dm-campaign-cover" src={picture} alt={`Opening location in ${localPackage.title}`} />
+          })()}
           {campaignId && (levels[0] > 0 || partySize) && <div className="space-y-1">
             <h3 className="font-semibold">Recommended party</h3>
             <p className="text-sm text-muted">{[levels[0] > 0 && (levels[0] === levels[1] ? `Level ${levels[0]}` : `Levels ${levels[0]}–${levels[1]}`), partySize].filter(Boolean).join(' · ')}</p>
@@ -399,7 +414,7 @@ function CampaignRunner({ storageKey, signedIn }) {
             const { built, pictures, boards, portraits } = artSummary(art, localPackage.id)
             return <p className="text-sm text-muted">{built
               ? <><span className="text-gold">★ Fully built.</span> {pictures} scene pictures, {boards} battle boards and {portraits} character portraits are ready.</>
-              : 'Playable: all scenes, fights and characters are written. No pictures, boards or portraits have been made for it yet.'}</p>
+              : 'Ready to play with the campaign text and a blank battle grid.'}</p>
           })()}
         </section>
         <section className={panel} aria-labelledby="dm-party">
@@ -440,23 +455,23 @@ function CampaignRunner({ storageKey, signedIn }) {
             </li>)}
           </ul>
         </section>
-        <div className="grid gap-2 justify-items-start lg:col-span-2">
+        <div className="dm-launch">
           {campaignId && mismatch && <label className="flex min-h-11 items-center gap-2">
             <input type="checkbox" checked={allowMismatch} onChange={(event) => setAllowMismatch(event.target.checked)} />
             Continue with this party. The adventure recommends {levelText}.
           </label>}
-          <button className="sr-button" disabled={starting || tableLoading || Boolean(setupHint)} onClick={begin}>{starting ? 'Opening campaign…' : 'Start session'}</button>
+          <button className="sr-button" disabled={starting || tableLoading || Boolean(setupHint)} aria-busy={starting} onClick={begin}>{starting ? 'Opening campaign…' : 'Start session'}</button>
           {setupHint && !(campaignId && mismatch) && <p className="text-sm text-muted">{setupHint}</p>}
           {startError && <p role="alert">⚠ {startError}</p>}
         </div>
         </div>}
         <DMActionReference />
-      </> : <ForestRun key={run.id} run={run} scene={scene} onChange={changeRun} openInvites={openInvites} />}
+      </> : <ForestRun key={run.id} run={run} scene={scene} onChange={changeRun} openInvites={openInvites} sessionActions={sessionActions} />}
     </main>
   </div>
 }
 
-function ForestRun({ run, scene, onChange, openInvites }) {
+function ForestRun({ run, scene, onChange, openInvites, sessionActions }) {
   const [tool, setTool] = useState(openInvites ? 'party' : 'scene')
   const [roomLink, setRoomLink] = useState('none')
   const fight = run.combat && combatBoardFight(run.combat)
@@ -468,10 +483,10 @@ function ForestRun({ run, scene, onChange, openInvites }) {
   }
 
   return <div className="grid gap-3">
-    <LiveTableShare runId={run.id} scene={{ campaignTitle: campaign.title, title: scene.title,
+    <SessionWorkspace runId={run.id} campaignId={campaign.id} roomId={run.roomId ?? null} onRoom={(roomId) => onChange({ roomId })} onRoomLink={setRoomLink} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool} sessionActions={sessionActions}
+    sharing={<LiveTableShare runId={run.id} scene={{ campaignTitle: campaign.title, title: scene.title,
       readAloud: scene.read, picture: forestSceneArtUrl(scene.id) }} board={fight && { saved: savedBoard }}
-      roomId={run.roomId ?? null} roomLink={roomLink} />
-    <SessionWorkspace runId={run.id} campaignId={campaign.id} roomId={run.roomId ?? null} onRoom={(roomId) => onChange({ roomId })} onRoomLink={setRoomLink} title={campaign.title} sceneTitle={scene.title} tool={tool} onTool={setTool}
+      roomId={run.roomId ?? null} roomLink={roomLink} />}
     onPartySync={(campaignSheets) => onChange({ campaignSheets })}
     party={run.party} onHeroUpdate={(heroUpdate) => onChange({ heroUpdate })}
     combat={run.combat} onCombat={(combat) => onChange({ combat })}

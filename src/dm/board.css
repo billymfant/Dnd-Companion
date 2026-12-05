@@ -2,10 +2,12 @@
   .dm-board { display: grid; gap: .75rem; }
   .dm-board-frame { position: relative; overflow: hidden; border: 1px solid var(--color-panel-2); border-radius: .25rem; background: var(--color-panel-2); touch-action: none; user-select: none; container-type: inline-size; }
   .dm-board-frame img { display: block; width: 100%; height: auto; }
-  .dm-board-frame[data-blank] { aspect-ratio: 16 / 9; background: var(--color-panel); }
+  .dm-board-frame[data-blank] { aspect-ratio: 16 / 9; background: var(--color-panel-2); border-color: var(--color-line); }
   .dm-board-grid { position: absolute; inset: 0; pointer-events: none; opacity: .45;
     background-image: linear-gradient(to right, var(--color-ink) 1px, transparent 1px), linear-gradient(to bottom, var(--color-ink) 1px, transparent 1px);
     background-size: calc(100% / var(--cols)) calc(100% / var(--rows)); }
+  .dm-board-frame[data-blank] .dm-board-grid { opacity: .7;
+    background-image: linear-gradient(to right, var(--color-line-strong) 1px, transparent 1px), linear-gradient(to bottom, var(--color-line-strong) 1px, transparent 1px); }
   .dm-token { position: absolute; display: grid; place-items: center; width: calc(100cqw / var(--cols) * .86); aspect-ratio: 1; min-width: 1.1rem;
     transform: translate(-50%, -50%); border-radius: 50%; border: 2px solid var(--color-ink); font: 700 clamp(.55rem, calc(100cqw / var(--cols) * .36), 1.4rem)/1 var(--font-sans);
     box-shadow: 0 1px 4px oklch(0% 0 0 / .6); cursor: grab; padding: 0; }
@@ -33,8 +35,4 @@
   .player-table blockquote { max-width: 70ch; font: italic clamp(1.1rem, 1.6vw, 1.45rem)/1.6 Georgia, serif; border-inline-start: 2px solid var(--color-gold); padding-inline-start: .9rem; }
   .player-table .dm-scene-art { max-height: 78dvh; }
   body:has(.player-table) .sr-preview-bar { display: none; }
-}
-
-@media (min-width: 900px) {
-  .dm-live .dm-live-columns[data-tool="combat"][data-board] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr); }
 }

@@ -110,42 +110,43 @@ export default function CombatTracker({ combat, onCombat, party, board, campaign
   }}>End fight</button><button type="button" className={control} onClick={() => setEnding(false)}>Keep going</button></> :
     <button type="button" className={foesDown ? 'sr-button' : control} disabled={Boolean(review)} onClick={() => setEnding(true)}>End fight</button>
 
-  return <section className="dm-combat" aria-label="Combat tracker">
+  return <section className="dm-combat" aria-label="Combat tracker" data-has-board={board ? '' : undefined}>
     <header className="dm-combat-turn">
-      <div className="grid gap-1" role="status" aria-live="polite">
-        <h3 className="text-lg font-semibold text-gold">Combat · {current ? `round ${combat.round}` : 'initiative setup'}</h3>
+      <div className="dm-turn-context">
+        <h3>{current ? `Round ${combat.round}` : 'Set initiative'}</h3>
         {combat.name && <span className="text-sm text-muted">{combat.name}</span>}
-        {current ? <div className="flex flex-wrap items-center gap-x-4 gap-y-1"><span>Acting now <strong>{current.name}</strong></span>
-          {upcoming && <small className="text-muted">Up next · {upcoming.name}{next.round !== combat.round && ` · Round ${next.round}`}</small>}</div> :
-          <p className="text-sm">{missing.length ? `${missing.length} still need initiative. Enter the totals or roll missing scores.` : 'Initiative is ready.'}</p>}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="sr-button" disabled={!upcoming || Boolean(review)} onClick={advance}>{current ? 'End turn' : 'Begin first turn'}</button>
+      <div className="dm-turn-who" role="status" aria-live="polite">
+        {current ? <><div><span>Acting now</span><strong>{current.name}</strong></div>
+          {upcoming && <div><span>Up next{next.round !== combat.round && ` · Round ${next.round}`}</span><strong>{upcoming.name}</strong></div>}</> :
+          <p>{missing.length ? `${missing.length} to roll. Enter totals or roll missing scores.` : 'Initiative is ready.'}</p>}
+      </div>
+      <div className="dm-turn-buttons">
         <button type="button" className={control} disabled={!combat.undo || Boolean(review)} onClick={undo}>Undo last change</button>
+        {foesDown ? endControls : <button type="button" className="sr-button" disabled={!upcoming || Boolean(review)} onClick={advance}>
+          {current ? 'End turn' : 'Begin first turn'}
+        </button>}
       </div>
     </header>
-    {warning && <p role="alert">{warning}</p>}
-    {board && cloneElement(board, { onTokenSelect: (token) => { const match = tokenParticipant(token); if (match) choose(match.id) }, tokenState: (token) => {
+    {board && <div className="dm-combat-board">{cloneElement(board, { onTokenSelect: (token) => { const match = tokenParticipant(token); if (match) choose(match.id) }, tokenState: (token) => {
       const participant = tokenParticipant(token)
       if (participant?.id === current?.id && current) return 'acting'
       return participant && participant.id === target?.id ? 'target' : undefined
-    } })}
+    } })}</div>}
+    <div className="dm-combat-controls">
+    {warning && <p role="alert">{warning}</p>}
+    {combat.log?.[0] && <p className="dm-combat-update" role="status">{combat.log[0]}</p>}
     {current && <div className="dm-action-card">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-lg text-gold">Resolve an action</h3>{target && <span>{hpText(target)}</span>}</div>
+      <div className="dm-action-title"><h3>Resolve an action</h3>{target && <span>{hpText(target)}</span>}</div>
       <label className="grid gap-1">Target<select className={field} aria-label="Target" disabled={Boolean(review)} value={target?.id ?? ''} onChange={(event) => choose(event.target.value)}>
         {order.map((entry) => <option value={entry.id} key={entry.id}>{entry.name}</option>)}
       </select></label>
-      <form className="flex flex-wrap items-end gap-2" onSubmit={applyAmount}>
-        <label className="grid gap-1 text-sm">Final amount<input className={`${field} w-28`} type="number" min="0" max="999" required disabled={Boolean(review)} value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+      <form className="dm-quick-result" onSubmit={applyAmount} aria-label="Record a table roll">
+        <label className="grid gap-1 text-sm">Damage or healing<input className={`${field} w-28`} type="number" inputMode="numeric" min="0" max="999" required disabled={Boolean(review)} value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
         <button type="submit" value="damage" className="sr-button" disabled={!amount || target?.hp == null || Boolean(review)}>Apply damage</button>
         <button type="submit" value="heal" className={control} disabled={!amount || target?.hp == null || Boolean(review)}>Heal</button>
       </form>
-      {combat.log?.[0] && <p className="dm-action-review" role="status">{combat.log[0]}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">{review ? 'Apply or discard the roll before ending the turn.' : foesDown ? 'No enemies standing. End the fight when you’re ready.' : current.hp === 0 && current.kind === 'player' ? 'At 0 HP. Check whether a death save is due.' :
-          `Record another result if needed, or end ${current.name}’s turn.${upcoming ? ` ${upcoming.name} is next.` : ''}`}</p>
-        {foesDown ? endControls : <button type="button" className={control} disabled={!upcoming || Boolean(review)} onClick={advance}>End turn</button>}
-      </div>
+      {(review || foesDown || (current.hp === 0 && current.kind === 'player')) && <p className="text-sm text-muted">{review ? 'Apply or discard the roll before ending the turn.' : foesDown ? 'No enemies standing. End the fight when you’re ready.' : 'At 0 HP. Check whether a death save is due.'}</p>}
       <CombatActions key={`${combat.round}:${current.id}`} actor={current} combat={combat} party={party} target={target} onCombat={onCombat} review={review} onReview={setReview} campaignId={campaignId} />
       <details><summary className="cursor-pointer py-2">Record another kind of action</summary><form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
         event.preventDefault()
@@ -157,7 +158,7 @@ export default function CombatTracker({ combat, onCombat, party, board, campaign
       </form></details>
     </div>}
     <div className="dm-action-card">
-      <h3 className="text-lg text-gold">{current ? 'Turn order' : 'Set initiative'}</h3>
+      <h3 className="text-lg text-gold">Turn order</h3>
       {missing.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Roll initiative with the app">
         {order.some((entry) => entry.kind === 'monster' && entry.initiative == null && !isDefeated(entry)) &&
           <button type="button" className={control} onClick={() => onCombat(rollInitiative(combat, 'monster'))}>Roll for the creatures</button>}
@@ -182,5 +183,6 @@ export default function CombatTracker({ combat, onCombat, party, board, campaign
     </div>
     {combat.log?.length > 0 && <details className="dm-action-card"><summary className="dm-action-summary">Recent activity</summary><ol className="grid gap-2">{combat.log.map((line, index) => <li className="text-sm" key={`${index}:${line}`}>{line}</li>)}</ol></details>}
     {!foesDown && <div className="flex flex-wrap items-center gap-2">{endControls}</div>}
+    </div>
   </section>
 }

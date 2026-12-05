@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react'
+import { cloneElement, useEffect, useId, useRef } from 'react'
 import DMActionReference from '../components/DMActionReference.jsx'
 import { DiceTray } from './TableTools.jsx'
 import CombatTracker from './CombatTracker.jsx'
@@ -9,7 +9,7 @@ import { updatePartyState } from './party.js'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children, campaignId,
+  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children, campaignId, sharing, sessionActions,
 }) {
   const id = useId()
   const heading = useRef(null)
@@ -82,23 +82,30 @@ export default function SessionWorkspace({
         value={notes} onChange={(event) => onNotes(event.target.value)} />
     </label>,
   }
-  return <section className="dm-live" aria-label="Live session">
+  return <section className="dm-live" aria-label="Live session" data-fighting={tool === 'combat' && combat ? '' : undefined}>
     <header className="dm-live-heading">
-      <p>{title}</p>
-      <h2 ref={heading} tabIndex={-1}>{sceneTitle}</h2>
-      <p className="text-sm text-muted">{party.map((hero) => `${hero.name} · Lv. ${hero.level}`).join(' / ')}</p>
-      <button type="button" className="dm-control justify-self-start" aria-controls={`${id}-party`}
-        aria-expanded={tool === 'party'} onClick={() => onTool('party')}>Invite players</button>
+      <div>
+        <p className="text-sm text-gold">{title}</p>
+        <h2 ref={heading} tabIndex={-1}>{sceneTitle}</h2>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {sessionActions}
+        <button type="button" className="dm-control" aria-controls={`${id}-party`}
+          aria-expanded={tool === 'party'} onClick={() => onTool('party')}>Invite players</button>
+      </div>
     </header>
     {roomId && shared.error && <p role="alert">{shared.error}</p>}
-    <div className="dm-tool-strip" role="group" aria-label="Session tools">
-      {tools.map(([key, label]) => <button key={key} type="button" className="dm-control"
-        aria-pressed={tool === key} aria-controls={`${id}-${key}`} onClick={() => onTool(key)}>
-        {label}
-      </button>)}
+    <div className="dm-session-bar">
+      <div className="dm-tool-strip" role="group" aria-label="Session tools">
+        {tools.map(([key, label]) => <button key={key} type="button" className="dm-control"
+          aria-pressed={tool === key} aria-controls={`${id}-${key}`} onClick={() => onTool(key)}>
+          {label}
+        </button>)}
+      </div>
+      {sharing && cloneElement(sharing, { roomView: shared.link === 'live' ? shared.room?.view : null, preferBoard: Boolean(combat && ['map', 'combat'].includes(tool)) })}
     </div>
-    <div className="dm-live-columns" data-tool={tool} data-board={board ? '' : undefined}>
-      <div id={`${id}-scene`} className="dm-live-scene">{children}</div>
+    <div className="dm-live-columns" data-tool={tool} data-active-fight={combat ? '' : undefined}>
+      <div id={`${id}-scene`} className="dm-live-scene" hidden={['party', 'map', 'combat'].includes(tool) && (tool !== 'combat' || Boolean(combat))}>{children}</div>
       <aside className="dm-live-tools" aria-label="Open session tool" hidden={tool === 'scene'}>
         <button type="button" className="dm-control dm-back-scene" onClick={() => onTool('scene')}>← Back to scene</button>
         {tools.filter(([key]) => key !== 'scene' && key !== 'dice').map(([key]) =>

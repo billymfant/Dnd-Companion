@@ -18,7 +18,7 @@ const PEEK_FAILED = 'Could not open the invite. Try again.'
 // The server's final answers to an invite; anything else may work on a second try.
 const DEFINITIVE = /no longer valid|full|run this table/
 const COPY_SAVED = 'Saved to your characters on this device. The copy does not change with the table.'
-const TABS = [['lobby', 'Lobby'], ['hero', 'My hero'], ['table', 'Table']]
+const TABS = [['lobby', 'Lobby'], ['hero', 'My character'], ['table', 'Shared view']]
 
 // /tables, /tables/join#<token> and /tables/:id for signed-in players.
 export default function TableRoom() {
@@ -103,7 +103,7 @@ function JoinTable({ token, name: accountName }) {
 
   const retry = error?.retry && <div className="space-y-3">
     <p role="alert">{error.text}</p>
-    <button type="button" className="sr-secondary" disabled={busy} onClick={error.retry === 'peek' ? peekAgain : join}>Try again</button>
+    <button type="button" className="sr-secondary" disabled={busy} aria-busy={busy} onClick={error.retry === 'peek' ? peekAgain : join}>Try again</button>
   </div>
   return <main className="sr-main space-y-4">
     {error && !error.retry ? <>
@@ -116,7 +116,7 @@ function JoinTable({ token, name: accountName }) {
         <label className="sr-field">Your name
           <input value={name} maxLength={60} required autoComplete="nickname" onChange={(event) => setName(event.target.value)} />
         </label>
-        <button className="sr-button" disabled={busy}>Join table</button>
+        <button className="sr-button" disabled={busy} aria-busy={busy}>Join table</button>
       </form>
       {retry}
     </>}
@@ -216,11 +216,16 @@ function Room({ id, from }) {
   // The DM has no hero of their own here; their heroes are edited from the session.
   const tabs = room.role === 'dm' ? TABS.filter(([key]) => key !== 'hero') : TABS
   return <main>
-    <div className="sr-main pb-0 space-y-3">
-      <p className="text-sm text-muted">{room.campaignTitle}</p>
-      <h1 className="text-3xl text-gold">{room.name}</h1>
+    <div className="sr-main sr-table-heading">
+      <header className="sr-workspace-heading">
+        <div>
+          {room.campaignTitle && <p className="text-sm text-gold">{room.campaignTitle}</p>}
+          <h1>{room.name}</h1>
+        </div>
+        <p className={room.playing ? 'text-sm text-sage' : 'text-sm text-muted'}>{room.playing ? 'Session in progress' : 'Waiting to start'}</p>
+      </header>
       {reconnecting}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Table sections">
+      <div className="sr-workspace-tabs" role="group" aria-label="Table sections">
         {tabs.map(([key, label]) => <button key={key} type="button" className="dm-control"
           aria-pressed={shown === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>

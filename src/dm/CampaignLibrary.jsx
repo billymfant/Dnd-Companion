@@ -77,7 +77,7 @@ export default function CampaignLibrary({ onChange }) {
     <form className="flex flex-wrap items-end gap-3" onSubmit={add}>
       <label className="grid gap-1">Campaign name<input className={field} required maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
       <label className="grid gap-1">Adventure PDF<input className={field} type="file" ref={fileRef} required accept=".pdf,application/pdf" /></label>
-      <button className={button} disabled={busy || status?.configured === false}>{busy ? 'Uploading…' : 'Break down this adventure'}</button>
+      <button className={button} disabled={busy || status?.configured === false} aria-busy={busy}>{busy ? 'Uploading…' : 'Break down this adventure'}</button>
     </form>
     <p className="text-sm text-muted">The breakdown uses your AI account and is billed to it. A short adventure costs little; a full campaign book costs noticeably more. The token count is shown on each campaign afterwards.</p>
     {error && <p role="alert" className="text-parchment">⚠ {error}</p>}

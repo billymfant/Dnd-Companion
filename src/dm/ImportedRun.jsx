@@ -161,8 +161,16 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
       <p className="text-sm text-muted">{[chapter?.title, KIND[scene.kind], pages(scene.page_start, scene.page_end)].filter(Boolean).join(' · ')}</p>
       {scene.summary && <p>{scene.summary}</p>}
     </header>
-    {(art.picture || onShowBoard) && <section className="grid gap-2" aria-label="Scene picture and players’ screen">
+    <div className="dm-scene-intro" data-illustrated={art.picture ? '' : undefined}>
+      {scene.read_aloud && <section className="dm-read-aloud" aria-label="Read aloud">
+        <h4 className={heading}>Read aloud</h4>
+        <blockquote>{scene.read_aloud}</blockquote>
+        <Link className="sr-text-button" to={`/scenes/shared#${new URLSearchParams({ title: scene.title, read: scene.read_aloud })}`}
+          target="_blank" rel="noopener noreferrer">Open player view ↗</Link>
+      </section>}
       {art.picture && <img className="dm-scene-art" src={art.picture} alt={`Illustration of ${scene.title}`} loading="lazy" />}
+    </div>
+    {(art.picture || onShowBoard) && <section className="grid gap-2" aria-label="Same-device player screen">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && !run.shown.board && !run.shown.npcId}
           onClick={() => onChange({ shown: { sceneId: scene.id, board: false } })}>{art.picture ? 'Show picture on this device' : 'Show scene on this device'}</button>
@@ -174,15 +182,7 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
       <p className="text-sm text-muted">{run.shown?.npcId ? `Players are seeing ${pkg.npcs.find(({ id }) => id === run.shown.npcId)?.name ?? 'a character'}.`
         : run.shown?.sceneId === scene.id ? `Players are seeing this scene’s ${run.shown.board ? 'board' : art.picture ? 'picture' : 'narration'}.`
         : run.shown ? `Players are still seeing “${pkg.scenes.find(({ id }) => id === run.shown.sceneId)?.title ?? 'an earlier scene'}”.`
-        : 'Players see nothing until you press a Show button.'}</p>
-    </section>}
-    {scene.read_aloud && <section className="grid gap-1">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className={heading}>Read aloud</h4>
-        <Link className="sr-secondary" to={`/scenes/shared#${new URLSearchParams({ title: scene.title, read: scene.read_aloud })}`}
-          target="_blank" rel="noopener noreferrer">Open player view ↗</Link>
-      </div>
-      <blockquote className="border-l-2 border-gold pl-3 italic">{scene.read_aloud}</blockquote>
+        : 'The same-device screen is waiting for a scene or board.'}</p>
     </section>}
     {scene.dm_notes && <section className="grid gap-1"><h4 className={heading}>How to run it (DM only)</h4>
       <div className="whitespace-pre-wrap">{scene.dm_notes}</div></section>}
@@ -253,7 +253,7 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
 }
 
 // The at-the-table view for an imported campaign.
-export default function ImportedRun({ run, onChange, localPackage = null, openInvites = false }) {
+export default function ImportedRun({ run, onChange, localPackage = null, openInvites = false, sessionActions }) {
   const [fetched, setPkg] = useState(null)
   const pkg = localPackage ?? fetched
   const [error, setError] = useState('')
@@ -303,10 +303,10 @@ export default function ImportedRun({ run, onChange, localPackage = null, openIn
   }
 
   return <div ref={top} className="grid gap-3">
-    <LiveTableShare runId={run.id} scene={!showOverview && {
-      campaignTitle: pkg.title, title: scene.title, readAloud: scene.read_aloud, picture: art.picture,
-    }} board={!showOverview && hasBoard && { board: art.board?.url, saved: savedBoard }} roomId={run.roomId ?? null} roomLink={roomLink} />
-    <SessionWorkspace runId={run.id} campaignId={pkg.id} roomId={run.roomId ?? null} onRoom={(roomId) => change({ roomId })} onRoomLink={setRoomLink} title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
+    <SessionWorkspace runId={run.id} campaignId={pkg.id} roomId={run.roomId ?? null} onRoom={(roomId) => change({ roomId })} onRoomLink={setRoomLink} title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title} sessionActions={sessionActions}
+      sharing={<LiveTableShare runId={run.id} scene={!showOverview && {
+        campaignTitle: pkg.title, title: scene.title, readAloud: scene.read_aloud, picture: art.picture,
+      }} board={!showOverview && hasBoard && { board: art.board?.url, saved: savedBoard }} roomId={run.roomId ?? null} roomLink={roomLink} />}
       onPartySync={(campaignSheets) => change({ campaignSheets })}
       tool={tool} onTool={setTool} party={run.party} onHeroUpdate={(heroUpdate) => change({ heroUpdate })}
       combat={run.combat} onCombat={(combat) => change({ combat })}

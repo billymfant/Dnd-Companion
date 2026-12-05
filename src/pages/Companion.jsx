@@ -111,9 +111,11 @@ function Library({ characters, notice, actions, onImport, campaignLink }) {
   const heading = useRef(null)
 
   return <main className="sr-main space-y-5">
-    <header className="space-y-2">
-      <h1 className="text-3xl text-gold" tabIndex={-1} ref={heading}>My Characters</h1>
-      <p>Characters are saved on this device. Open one at the table to track hit points, spell slots and notes.</p>
+    <header className="sr-workspace-heading">
+      <div>
+        <h1 tabIndex={-1} ref={heading}>My Characters</h1>
+        <p className="sr-lede">Create a hero, choose a premade, or open a sheet saved on this device.</p>
+      </div>
     </header>
     <div className="cl-actions">
       <Link className="sr-button" to="create">Create a character</Link>

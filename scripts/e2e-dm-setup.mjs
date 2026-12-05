@@ -7,7 +7,7 @@ import { createServer } from 'vite'
 
 const origin = 'http://127.0.0.1:5198'
 const server = await createServer({
-  configFile: false, envFile: false, logLevel: 'error', plugins: [react(), tailwindcss()],
+  configFile: false, envFile: false, logLevel: 'error', cacheDir: 'node_modules/.vite-dm-setup', plugins: [react(), tailwindcss()],
   define: {
     'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(origin),
     'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('test-key'),
@@ -22,6 +22,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
   page.setDefaultTimeout(5000)
   await page.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  await checkPortal(browser)
   await page.goto(`${origin}/dm-helper`)
 
   const campaign = page.getByLabel('Campaign', { exact: true })
@@ -53,6 +54,91 @@ try {
 } finally {
   await browser?.close()
   await server.close()
+}
+
+async function checkPortal(browser) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(7500)
+  const errors = []
+  const mediaRequests = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') mediaRequests.push(new URL(request.url()).pathname)
+  })
+  await page.context().route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  await page.goto(`${origin}/menu`)
+  const gate = page.locator('.sr-portal-image img')
+  await gate.waitFor()
+  assert.equal(await gate.evaluate((img) => img.decode().then(() => img.naturalWidth)), 1000)
+  const motion = page.getByRole('button', { name: 'Pause portal motion' })
+  await motion.click()
+  assert.equal(await page.locator('.sr-portal-energy').evaluate((node) => getComputedStyle(node).animationPlayState), 'paused')
+  await page.getByRole('button', { name: 'Play portal motion' }).click()
+  const arch = page.locator('.sr-portal-image')
+  const archBefore = await arch.boundingBox()
+  const runGame = page.getByRole('link', { name: 'Run a game', exact: true })
+  await page.evaluate(() => {
+    window.portalFinalFade = false
+    const observer = new MutationObserver((records) => {
+      if (records.some(({ target }) => target.matches('.sr-portal-release[data-finishing]'))) {
+        window.portalFinalFade = true
+        observer.disconnect()
+      }
+    })
+    observer.observe(document.body, { attributes: true, attributeFilter: ['data-finishing'], subtree: true })
+  })
+  await runGame.click()
+  const release = page.locator('.sr-portal-release')
+  await release.waitFor()
+  assert.deepEqual(await arch.boundingBox(), archBefore)
+  await page.waitForFunction(() => document.querySelector('.sr-portal-video')?.currentTime > .3)
+  const effect = page.locator('.sr-portal-video')
+  const media = await effect.evaluate(({ videoWidth, videoHeight, duration, muted, currentSrc }) => ({ videoWidth, videoHeight, duration, muted, currentSrc }))
+  assert.equal(media.videoWidth * 9, media.videoHeight * 16)
+  assert.match(media.currentSrc, /portal-release-landscape\.mp4/)
+  assert.ok(media.duration > 2 && media.duration <= 3.1)
+  assert.equal(media.muted, true)
+  assert.deepEqual(await arch.boundingBox(), archBefore)
+  assert.equal(await page.locator('.sr-portal-visual').evaluate((node) => getComputedStyle(node).opacity), '1')
+  assert.equal(await effect.evaluate((node) => getComputedStyle(node).mixBlendMode), 'screen')
+  const effectBounds = await effect.boundingBox()
+  assert.ok(Math.abs((effectBounds.x + effectBounds.width / 2) - (archBefore.x + archBefore.width / 2)) < 1)
+  assert.ok(mediaRequests.length && mediaRequests.every((url) => url.endsWith('/portal-release-landscape.mp4')))
+  await page.waitForURL('**/dm-helper')
+  assert.equal(await page.evaluate(() => window.portalFinalFade), true)
+  await page.waitForFunction(() => document.activeElement?.textContent === 'Run a game')
+  const start = page.getByRole('button', { name: 'Start session', exact: true })
+  assert.equal(await start.isDisabled(), true)
+  assert.equal(await start.evaluate((node) => getComputedStyle(node).cursor), 'default')
+  await page.goBack()
+  assert.equal(await runGame.count(), 1)
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  mediaRequests.length = 0
+  await runGame.click()
+  await page.waitForFunction(() => document.querySelector('.sr-portal-video')?.currentTime > .3)
+  assert.ok(mediaRequests.length && mediaRequests.every((url) => url.endsWith('/portal-release.mp4')))
+  await page.waitForURL('**/dm-helper')
+  await page.goBack()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  mediaRequests.length = 0
+  await page.reload()
+  assert.equal(await page.locator('.sr-portal-energy').evaluate((node) => getComputedStyle(node).animationName), 'none')
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
+  await runGame.click()
+  await page.waitForURL('**/dm-helper')
+  assert.equal(await release.count(), 0)
+  assert.deepEqual(mediaRequests, [])
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.route((url) => url.pathname.endsWith('/portal-release.mp4') && !url.searchParams.has('import'), (route) => route.abort())
+  await page.goto(`${origin}/menu`)
+  await page.getByRole('link', { name: 'Run a game', exact: true }).click()
+  await page.waitForURL('**/dm-helper')
+  await page.goBack()
+  await page.waitForURL('**/menu')
+  assert.deepEqual(errors, [])
+  await page.context().close()
+  console.log('PASS: landscape and portrait portal playback, one video per layout, fade, media-error fallback, and reduced motion')
 }
 
 async function checkUnillustratedMap(browser) {
@@ -117,6 +203,7 @@ async function checkInvites(browser) {
   const dmId = '44444444-4444-4444-8444-444444444444'
   const room = { id, name: 'Test table', members: [], heroes: [], invite: { token }, playing: false, view: null }
   let holdSheetWrite
+  let holdPublish
 
   for (const [page, accountId, name] of [[dm, dmId, 'Test DM'], [player, playerId, 'Test Player']]) {
     page.setDefaultTimeout(7500)
@@ -169,7 +256,10 @@ async function checkInvites(browser) {
         }
         case 'manage_table_room':
           if (args.p_action === 'start') room.playing = true
-          if (args.p_action === 'publish') room.view = args.p_arg
+          if (args.p_action === 'publish') {
+            if (holdPublish) await holdPublish
+            room.view = args.p_arg
+          }
           return respond(null)
         default: throw new Error(`Unexpected request: ${url.pathname}`)
       }
@@ -213,12 +303,21 @@ async function checkInvites(browser) {
   assert.equal(await dmHp.inputValue(), '9')
 
   await dm.getByRole('button', { name: 'Start play' }).click()
-  await dm.getByRole('button', { name: 'Show to players', exact: true }).click()
-  await player.getByRole('button', { name: 'Table', exact: true }).click()
+  let releasePublish
+  holdPublish = new Promise((resolve) => { releasePublish = resolve })
+  const reveal = dm.getByRole('button', { name: 'Show to players', exact: true })
+  try {
+    await reveal.click()
+    await dm.getByText('Updating player view…', { exact: true }).waitFor()
+    assert.equal(await reveal.getAttribute('aria-busy'), 'true')
+    assert.equal(await reveal.evaluate((node) => getComputedStyle(node).cursor), 'wait')
+    assert.equal(await reveal.evaluate((node) => getComputedStyle(node, '::after').animationName), 'sr-operation-spin')
+  } finally { releasePublish() }
+  await player.getByRole('button', { name: 'Shared view', exact: true }).click()
   await player.getByRole('heading', { name: 'Outer Forest' }).waitFor()
   await player.reload()
   await player.getByRole('heading', { name: 'Outer Forest' }).waitFor()
-  await player.getByRole('button', { name: 'My hero', exact: true }).click()
+  await player.getByRole('button', { name: 'My character', exact: true }).click()
   assert.equal(await player.getByLabel('Current HP', { exact: true }).inputValue(), '9')
 
   await dm.getByRole('group', { name: 'Session tools' }).getByRole('button', { name: 'Combat', exact: true }).click()
@@ -227,17 +326,17 @@ async function checkInvites(browser) {
   const dmToken = dmBoard.getByRole('button', { name: /^Mira Ironvale\. Drag/ })
   await dmToken.press('ArrowRight')
   const position = await dmToken.getAttribute('style')
-  await player.getByRole('button', { name: 'Table', exact: true }).click()
+  await player.getByRole('button', { name: 'Shared view', exact: true }).click()
   assert.equal(await player.getByRole('region', { name: 'Board: Outer Forest' }).count(), 0)
   await dm.getByRole('button', { name: 'Show board to players' }).click()
   const sharedBoard = player.getByRole('region', { name: 'Board: Outer Forest' })
   await sharedBoard.locator('[data-blank="true"] .dm-board-grid').waitFor()
   assert.equal(await sharedBoard.locator('[title="Mira Ironvale"]').getAttribute('style'), position)
-  await player.getByRole('button', { name: 'My hero', exact: true }).click()
+  await player.getByRole('button', { name: 'My character', exact: true }).click()
   const tracker = dm.getByRole('region', { name: 'Combat tracker' })
   await tracker.getByLabel('Initiative for Mira Ironvale').fill('17')
   await tracker.getByRole('button', { name: 'Begin first turn' }).click()
-  await tracker.getByLabel('Final amount').fill('2')
+  await tracker.getByLabel('Damage or healing', { exact: true }).fill('2')
   await tracker.getByRole('button', { name: 'Apply damage' }).click()
   const playerHp = player.getByLabel('Current HP', { exact: true })
   await playerHp.and(player.locator('input[value="7"]')).waitFor()
@@ -247,7 +346,7 @@ async function checkInvites(browser) {
   // A queued undo must not overwrite the player’s newer HP if the earlier damage write conflicts.
   let releaseSheetWrite
   holdSheetWrite = new Promise((resolve) => { releaseSheetWrite = resolve })
-  await tracker.getByLabel('Final amount').fill('2')
+  await tracker.getByLabel('Damage or healing', { exact: true }).fill('2')
   await tracker.getByRole('button', { name: 'Apply damage' }).click()
   await tracker.getByRole('button', { name: 'Undo last change' }).click()
   const [sharedHero] = room.heroes

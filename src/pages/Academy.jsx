@@ -73,8 +73,12 @@ export default function Academy() {
     <RealmHeader back="/" />
     <main className="sr-main academy">
       <header className="academy-heading">
-        <h1>Academy</h1>
-        <p>Short lessons with practice, for people who have never played. Lessons follow the fifth edition core rules; where the 2014 and 2024 rulebooks differ, a note says so.</p>
+        <div className="sr-workspace-heading">
+          <div>
+            <h1>Academy</h1>
+            <p className="sr-lede">Learn fifth edition through short lessons, worked examples, and practice. Look for rule notes where the 2014 and 2024 editions differ.</p>
+          </div>
+        </div>
         <ul className="academy-tracks">
           {academyTracks.map((entry) => {
             const state = trackProgress(entry, passed)
