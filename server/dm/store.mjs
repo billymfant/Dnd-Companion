@@ -57,6 +57,7 @@ export function summary(record) {
     createdAt: record.createdAt, status: record.status, progress: record.progress, error: record.error,
     usage: record.usage,
     levelMin: record.package?.level_min ?? null, levelMax: record.package?.level_max ?? null,
+    partySize: record.package?.party_size ?? null,
     sceneCount: record.package?.scenes.length ?? 0,
   }
 }

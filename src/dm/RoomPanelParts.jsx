@@ -56,15 +56,17 @@ export function RoomMembers({ room, busy, run }) {
   const [removing, setRemoving] = useState(null)
   const heroes = room.heroes ?? []
   const free = heroes.filter((hero) => hero.status === 'accepted' && hero.holder == null)
+  const members = room.members ?? []
+  const readyCount = members.filter((member) => heroes.some((hero) => hero.id === member.heroId && !hero.unreadable)).length
 
   return <section className="grid gap-2" aria-label="Players at the table">
     <h4 className="text-base text-gold">Players</h4>
-    {!room.members?.length && <p className="text-sm text-muted">No players have joined yet.</p>}
+    <p className="text-sm text-muted" role="status">{members.length ? `${members.length} joined · ${readyCount} ready with a hero` : 'No players have joined yet.'}</p>
     <ul className="grid gap-2">
-      {(room.members ?? []).map((member) => {
+      {members.map((member) => {
         const held = heroes.find((hero) => hero.id === member.heroId)
         return <li key={member.userId} className="grid gap-2 rounded border border-panel-2 p-2">
-          <p><strong>{member.name}</strong> <span className="text-sm text-muted">· {held?.name ?? 'No hero yet'}</span></p>
+          <p><strong>{member.name}</strong> <span className="text-sm text-muted">· {held?.name ?? 'Choose a hero'}</span></p>
           <div className="flex flex-wrap items-end gap-2">
             {!held && free.length > 0 && <label className="grid gap-1 text-sm">Assign a hero
               <select className={field} aria-label={`Assign a hero to ${member.name}`} value="" disabled={busy}

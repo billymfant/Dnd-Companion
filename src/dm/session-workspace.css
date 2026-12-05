@@ -16,6 +16,19 @@
 .dm-tool-pane textarea { width: 100%; padding: .7rem; border: 1px solid var(--color-panel-2); border-radius: .35rem; background: var(--color-ink); }
 .dm-tool-pane:has(textarea) { padding: .7rem; }
 .dm-back-scene { display: none; }
+.dm-combat, .dm-action-card, .dm-action-review { display: grid; gap: .75rem; min-width: 0; }
+.dm-combat-turn { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem; background: var(--color-panel); border: 1px solid var(--color-panel-2); border-radius: .45rem; padding: .8rem; }
+.dm-action-card, .dm-action-review { background: var(--color-panel); border: 1px solid var(--color-panel-2); border-radius: .45rem; padding: .8rem; }
+.dm-action-review { background: var(--color-ink); }
+.dm-action-summary { cursor: pointer; color: var(--color-gold); padding-block: .35rem; }
+.dm-action-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .55rem; }
+.dm-action-fields label { display: grid; gap: .25rem; }
+.dm-action-fields .dm-action-check, .dm-action-check { display: flex; min-height: 44px; align-items: center; gap: .45rem; }
+.dm-combat-row { display: grid; gap: .35rem; border-top: 1px solid var(--color-panel-2); padding: .45rem; }
+.dm-combat-row[aria-current] { background: var(--color-gold-soft); border-color: var(--color-gold); }
+.dm-combat-name { display: grid; flex: 1; min-height: 44px; padding: .4rem; border: 1px solid transparent; border-radius: .3rem; text-align: left; }
+.dm-combat-name[aria-pressed="true"] { border-color: var(--color-parchment); }
+.dm-combat-name small { color: var(--color-muted); }
 .dm-workspace :is(button, input, select, textarea, summary, a) { scroll-margin-block: 7rem 1rem; }
 @media (min-width: 900px) {
   .dm-live-columns:not([data-tool="scene"], [data-tool="party"]) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
@@ -25,4 +38,7 @@
 @media (max-width: 899px) {
   .dm-live-columns:not([data-tool="scene"]) .dm-live-scene { display: none; }
   .dm-back-scene { display: inline-block; margin-bottom: .6rem; }
+}
+@media (max-width: 899px) {
+  .dm-combat-turn { position: static; }
 }

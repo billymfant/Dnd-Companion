@@ -88,7 +88,7 @@ function HeroEditor({ row: polled, back, backLabel, onSaved, notice, landmark, c
         <ol>{sheet.campaignAdvancement.map(({ level, notes }) => <li key={level}>Level {level}{notes && ` · ${notes}`}</li>)}</ol>
       </details>}
     </>}
-    tracker={sheet.hp && <SheetTracker sheet={sheet} onChange={(update) => { void save(update) }} />}>
+    tracker={sheet.hp && <SheetTracker sheet={sheet} shared onChange={(update) => { void save(update) }} />}>
     {typeof children === 'function' ? children(sheet) : children}
   </CharacterSheet>
 }

@@ -2,6 +2,7 @@
   .dm-board { display: grid; gap: .75rem; }
   .dm-board-frame { position: relative; overflow: hidden; border: 1px solid var(--color-panel-2); border-radius: .25rem; background: var(--color-panel-2); touch-action: none; user-select: none; container-type: inline-size; }
   .dm-board-frame img { display: block; width: 100%; height: auto; }
+  .dm-board-frame[data-blank] { aspect-ratio: 16 / 9; background: var(--color-panel); }
   .dm-board-grid { position: absolute; inset: 0; pointer-events: none; opacity: .45;
     background-image: linear-gradient(to right, var(--color-ink) 1px, transparent 1px), linear-gradient(to bottom, var(--color-ink) 1px, transparent 1px);
     background-size: calc(100% / var(--cols)) calc(100% / var(--rows)); }
@@ -10,6 +11,9 @@
     box-shadow: 0 1px 4px oklch(0% 0 0 / .6); cursor: grab; padding: 0; }
   .dm-token[data-kind="hero"] { background: var(--color-gold); color: var(--color-on-gold); }
   .dm-token[data-kind="enemy"] { background: var(--color-danger-fill); color: var(--color-parchment); }
+  .dm-token[data-kind="npc"] { background: var(--color-parchment); color: var(--color-ink); }
+  .dm-token[data-combat="acting"] { outline: 3px solid var(--color-gold); outline-offset: 2px; z-index: 1; }
+  .dm-token[data-combat="target"] { outline: 3px solid var(--color-parchment); outline-offset: 2px; z-index: 1; }
   .dm-token[aria-pressed="true"] { outline: 3px solid var(--color-parchment); outline-offset: 1px; z-index: 2; }
   .dm-token:active { cursor: grabbing; z-index: 3; }
   span.dm-token { cursor: default; }

@@ -17,7 +17,7 @@ export function restoreBoard(saved) {
   const cols = Number.isInteger(saved?.cols) ? clamp(saved.cols, MIN_COLUMNS, MAX_COLUMNS) : DEFAULT_COLUMNS
   const tokens = Array.isArray(saved?.tokens) ? saved.tokens.filter((token) =>
     token && typeof token.id === 'string' && typeof token.name === 'string' && typeof token.label === 'string' &&
-    (token.kind === 'hero' || token.kind === 'enemy') && Number.isFinite(token.x) && Number.isFinite(token.y))
+      (token.kind === 'hero' || token.kind === 'enemy' || token.kind === 'npc') && Number.isFinite(token.x) && Number.isFinite(token.y))
     .map((token) => ({ ...token, x: clamp(token.x, 0, 1), y: clamp(token.y, 0, 1) })) : []
   return { cols, grid: saved?.grid !== false, tokens }
 }
@@ -75,6 +75,14 @@ export function addParty(board, party, aspect) {
     ({ id: `hero:${hero.id}`, kind: 'hero', name: hero.name, label: initials(hero.name), ...spots[i] }))] }
 }
 
+export function addNpc(board, npc, aspect) {
+  if (!npc?.id || board.tokens.some((token) => token.id === `npc:${npc.id}`)) return board
+  const [spot] = freeSpots(board, Math.round(board.cols * 0.3), 1, aspect)
+  if (!spot) return board
+  const token = { id: `npc:${npc.id}`, kind: 'npc', name: npc.name, label: initials(npc.name), ...spot }
+  return { ...board, tokens: [...board.tokens, token] }
+}
+
 // Adds the enemies of one fight (as listed in the scene) along the right edge, numbered G1, G2…
 export function addFight(board, fight, aspect) {
   const wanted = fight.roster.flatMap((enemy) => Array.from({ length: enemy.count }, (_, i) => ({
@@ -92,6 +100,24 @@ export function setUpFight(board, party, fight, aspect = 16 / 9) {
   const withParty = addParty(restoreBoard(board), party, aspect)
   if (!fight?.roster?.length || withParty.tokens.some((token) => token.id.startsWith(`enemy:${fight.name}:`))) return withParty
   return addFight(withParty, fight, aspect)
+}
+
+export const combatBoardFight = (combat) => ({ name: combat.name,
+  roster: combat.combatants.filter(({ kind }) => kind !== 'player').map(({ name }) => ({ name, count: 1 })) })
+
+export function placeMissingCombatants(board, combat, party, aspect) {
+  let next = addParty(board, party.filter((hero) => combat.combatants.some(({ partyId }) => partyId === hero.id)), aspect)
+  const claimed = new Set()
+  for (const entry of combat.combatants) {
+    if (entry.kind === 'player' && next.tokens.some(({ id }) => id === `hero:${entry.partyId}`)) continue
+    const kind = entry.kind === 'player' ? 'hero' : entry.kind === 'ally' ? 'npc' : 'enemy'
+    const existing = next.tokens.find((token) => !claimed.has(token.id) && (token.combatantId === entry.id ||
+      (!token.combatantId && token.kind === kind && token.name === entry.name && (kind !== 'enemy' || token.id.startsWith(`enemy:${combat.name}:`)))))
+    if (existing) { claimed.add(existing.id); continue }
+    const [spot] = freeSpots(next, Math.round(next.cols * (kind === 'enemy' ? 0.84 : 0.3)), 1, aspect)
+    if (spot) next = { ...next, tokens: [...next.tokens, { id: `combat:${entry.id}`, combatantId: entry.id, kind, name: entry.name, label: initials(entry.name), ...spot }] }
+  }
+  return next
 }
 
 export function clearEnemies(board) {

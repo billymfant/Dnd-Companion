@@ -31,9 +31,10 @@ export function parseCreatures(text) {
     })
 }
 
-export function combatant({ name, kind = 'monster', initiative = null, initMod = null, hp = null, maxHp = null, ac = null, note = '' }) {
+export function combatant({ name, kind = 'monster', initiative = null, initMod = null, hp = null, maxHp = null, ac = null, note = '', actions = [], group }) {
   const max = number(maxHp) ?? number(hp)
-  return { id: newId(), name: String(name).trim().slice(0, 80) || 'Creature', kind, initiative: number(initiative), initMod: number(initMod), hp: number(hp) ?? max, maxHp: max, ac: number(ac), conditions: [], note }
+  return { id: newId(), name: String(name).trim().slice(0, 80) || 'Creature', kind, initiative: number(initiative), initMod: number(initMod), hp: number(hp) ?? max, maxHp: max, ac: number(ac), conditions: [], note,
+    ...(actions.length && { actions: actions.slice(0, 20) }), ...(group && { group }) }
 }
 
 // Starts a fight: every party member, plus the creatures of an encounter.
@@ -41,16 +42,17 @@ export function combatant({ name, kind = 'monster', initiative = null, initMod =
 // asks the app to roll (rollInitiative). `rollCreatures` rolls for the creatures straight away.
 export function startCombat({ party = [], creatures = '', roster = [], random = Math.random, rollCreatures = false, name = '' } = {}) {
   const heroes = party.map((hero) => ({
-    ...combatant({ name: hero.name, kind: 'player', hp: hero.hp, maxHp: hero.maxHp, ac: hero.ac }),
+    ...combatant({ name: hero.name, kind: 'player', hp: hero.hp, maxHp: hero.maxHp, ac: hero.ac,
+      initMod: hero.sheet?.abilities?.modifiers?.dexterity ?? (Number.isFinite(hero.sheet?.abilities?.scores?.dexterity) ? Math.floor((hero.sheet.abilities.scores.dexterity - 10) / 2) : null) }),
     ...(hero.id && { partyId: hero.id }),
     conditions: Array.isArray(hero.conditions) ? [...hero.conditions] : [],
   }))
   const groups = roster.length ? roster : parseCreatures(creatures)
-  const monsters = groups.flatMap(({ count, name, hp, ac, initiativeModifier, tactics, traits, loot, page }) => {
+  const monsters = groups.flatMap(({ count, name, hp, ac, initiativeModifier, tactics, traits, loot, page, actions }, groupIndex) => {
     const size = Number.isInteger(count) ? Math.min(Math.max(count, 0), 20) : 1
     const note = [tactics, traits, loot && `Loot: ${loot}`, page > 0 && `PDF p. ${page}`].filter(Boolean).join('\n')
     return Array.from({ length: size }, (_, i) => combatant({
-      name: size > 1 ? `${name} ${i + 1}` : name, hp, ac, note, initMod: initiativeModifier,
+      name: size > 1 ? `${name} ${i + 1}` : name, hp, ac, note, initMod: initiativeModifier, group: size > 1 ? `group-${groupIndex}` : undefined, actions: Array.isArray(actions) ? actions : [],
       initiative: rollCreatures ? rollDie(20, random) + (number(initiativeModifier) ?? 0) : null,
     }))
   })
@@ -60,10 +62,14 @@ export function startCombat({ party = [], creatures = '', roster = [], random = 
 // App dice for initiative: a d20 plus the creature's modifier for everyone who has no number yet.
 // `who` is 'monster', 'player', one combatant id, or nothing for everybody.
 export function rollInitiative(combat, who, random = Math.random) {
+  const groupScores = new Map(combat.combatants.filter(({ group, initiative }) => group && initiative != null).map(({ group, initiative }) => [group, initiative]))
   return { ...combat, combatants: combat.combatants.map((entry) => {
     if (who ? entry.id !== who && entry.kind !== who : false) return entry
     if (entry.initiative !== null && entry.id !== who) return entry
-    return { ...entry, initiative: rollDie(20, random) + (entry.initMod ?? 0) }
+    if (entry.id !== who && entry.group && groupScores.has(entry.group)) return { ...entry, initiative: groupScores.get(entry.group) }
+    const initiative = rollDie(20, random) + (entry.initMod ?? 0)
+    if (entry.id !== who && entry.group) groupScores.set(entry.group, initiative)
+    return { ...entry, initiative }
   }) }
 }
 
@@ -92,8 +98,20 @@ export function scaleRoster(roster = [], partySize, baseline = 4) {
 export function ordered(combat) {
   return [...combat.combatants].sort((a, b) =>
     (b.initiative ?? -Infinity) - (a.initiative ?? -Infinity) ||
+    ((a.tieOrder ?? 0) - (b.tieOrder ?? 0)) ||
     (a.kind === b.kind ? 0 : a.kind === 'player' ? -1 : 1) ||
     a.name.localeCompare(b.name))
+}
+
+export function moveAheadInTie(combat, id) {
+  const order = ordered(combat)
+  const index = order.findIndex((entry) => entry.id === id)
+  const initiative = order[index]?.initiative
+  if (initiative == null || order[index - 1]?.initiative !== initiative) return combat
+  const [entry] = order.splice(index, 1)
+  order.splice(index - 1, 0, entry)
+  const ranks = new Map(order.filter((entry) => entry.initiative === initiative).map((entry, rank) => [entry.id, rank]))
+  return { ...combat, combatants: combat.combatants.map((entry) => ranks.has(entry.id) ? { ...entry, tieOrder: ranks.get(entry.id) } : entry) }
 }
 
 export function addCombatant(combat, fields) {
@@ -127,27 +145,33 @@ export function toggleCondition(combat, id, condition) {
   const entry = combat.combatants.find((c) => c.id === id)
   if (!entry) return combat
   const has = entry.conditions.includes(condition)
-  return updateCombatant(combat, id, { conditions: has ? entry.conditions.filter((c) => c !== condition) : [...entry.conditions, condition] })
+  return updateCombatant(combat, id, { conditions: has ? entry.conditions.filter((c) => c !== condition) : [...entry.conditions, condition],
+    ...(has && entry.timedConditions?.includes(condition) && { timedConditions: entry.timedConditions.filter((c) => c !== condition) }) })
 }
 
 export function removeCombatant(combat, id) {
-  const order = ordered(combat)
-  let turnId = combat.turnId
-  if (turnId === id) {
-    const index = order.findIndex((c) => c.id === id)
-    turnId = order.length > 1 ? order[(index + 1) % order.length].id : null
-  }
-  return { ...combat, turnId, combatants: combat.combatants.filter((c) => c.id !== id) }
+  const next = combat.turnId === id ? nextTurn(combat) : combat
+  return { ...next, turnId: next.turnId === id ? null : next.turnId, combatants: next.combatants.filter((c) => c.id !== id) }
 }
 
 // Moves to the next creature; passing the end of the order starts a new round.
+export const isDefeated = (entry) => entry.kind === 'monster' && entry.hp === 0
+
 export function nextTurn(combat) {
   const order = ordered(combat)
-  if (!order.length) return combat
+  if (!order.length || (!combat.turnId && missingInitiative(combat).length)) return combat
   const index = order.findIndex((c) => c.id === combat.turnId)
-  if (index === -1) return { ...combat, turnId: order[0].id }
-  const wraps = index === order.length - 1
-  return { ...combat, turnId: order[wraps ? 0 : index + 1].id, round: combat.round + (wraps ? 1 : 0) }
+  for (let offset = 1; offset <= order.length; offset++) {
+    const position = index + offset
+    const target = order[position % order.length]
+    if (target.initiative == null || isDefeated(target)) continue
+    const ending = order[index]
+    const next = ending?.timedConditions?.length ? updateCombatant(combat, ending.id, {
+      conditions: ending.conditions.filter((condition) => !ending.timedConditions.includes(condition)), timedConditions: [],
+    }) : combat
+    return { ...next, turnId: target.id, round: combat.round + Number(position >= order.length) }
+  }
+  return combat
 }
 
 export function previousTurn(combat) {
@@ -159,11 +183,14 @@ export function previousTurn(combat) {
 }
 
 // Everyone needs an initiative before the first turn can be called.
-export const missingInitiative = (combat) => combat.combatants.filter((c) => c.initiative === null).map((c) => c.name)
+export const missingInitiative = (combat) => combat.combatants.filter((c) => c.initiative == null && !isDefeated(c)).map((c) => c.name)
 
 export function restoreCombat(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.combatants)) return null
   const combatants = value.combatants.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string')
-    .map((c) => ({ ...c, conditions: Array.isArray(c.conditions) ? c.conditions.filter((x) => typeof x === 'string') : [], note: typeof c.note === 'string' ? c.note : '' }))
-  return { round: Number.isInteger(value.round) && value.round > 0 ? value.round : 1, name: typeof value.name === 'string' ? value.name : '', turnId: combatants.some((c) => c.id === value.turnId) ? value.turnId : null, combatants }
+    .map((c) => ({ ...c, conditions: Array.isArray(c.conditions) ? c.conditions.filter((x) => typeof x === 'string') : [], note: typeof c.note === 'string' ? c.note : '',
+      ...(c.timedConditions !== undefined && { timedConditions: Array.isArray(c.timedConditions) ? c.timedConditions.filter((condition) => CONDITIONS.includes(condition)) : [] }) }))
+  return { round: Number.isInteger(value.round) && value.round > 0 ? value.round : 1, name: typeof value.name === 'string' ? value.name : '', turnId: combatants.some((c) => c.id === value.turnId) ? value.turnId : null, combatants,
+    ...(Array.isArray(value.log) && { log: value.log.filter((line) => typeof line === 'string').slice(0, 12) }),
+    ...(Array.isArray(value.undo?.rows) && { undo: value.undo }) }
 }

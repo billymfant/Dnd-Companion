@@ -4,8 +4,8 @@ import { CLASSES, CLASSES_BY_KEY } from '../data/srd/classes.js'
 import { makePremade, premades } from '../data/companion-premades.js'
 import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
 
-export default function PartyPremades({ party, onAdd }) {
-  const [roster, setRoster] = useState('starter')
+export default function PartyPremades({ party, onAdd, initialRoster = 'starter' }) {
+  const [roster, setRoster] = useState(initialRoster)
   const [classKey, setClassKey] = useState('fighter')
   const winter = roster === 'winter'
   const entries = winter ? winterPremades : premades.filter((entry) => entry.classKey === classKey)

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
-import { manageTableRoom } from './rooms.js'
+import { dmInvitePath, manageTableRoom } from './rooms.js'
 import { makeSharedView, manageLiveTable, publishTargets } from './table-sharing.js'
 
 // roomLink says whether the session's table is playing this session ('live'); only then does it get the view.
@@ -73,17 +73,17 @@ export default function LiveTableShare({ runId, scene, board, roomId = null, roo
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(playerLink)
-      setNotice('Player link copied.')
+      setNotice('Spectator link copied.')
     } catch {
-      setNotice('Open the player view and copy its address.')
+      setNotice('Open the spectator screen and copy its address.')
     }
   }
 
-  return <section className="grid gap-2 rounded-lg border border-panel-2 bg-panel p-3" aria-label="Live player link">
-    <h3 className="text-lg text-gold">Live player link</h3>
+  return <section className="grid gap-2 rounded-lg border border-panel-2 bg-panel p-3" aria-label="Share with players">
+    <h3 className="text-lg text-gold">Share with players</h3>
     {!available ? <p className="text-sm text-muted">Remote sharing is available on the hosted app with Supabase configured.</p> :
       !ready ? <p role="status">Checking your sign-in…</p> :
-      !user ? <Link className="sr-secondary justify-self-start" to="/account" state={{ from: '/dm-helper' }}>Sign in to share a live table</Link> :
+      !user ? <Link className="sr-secondary justify-self-start" to="/account" state={{ from: dmInvitePath(runId), guestRunId: runId }}>Sign in to share with players</Link> :
       <>
         {targets.length > 0 && <>
           {targets.includes('room') ? <p className="text-sm text-muted">{shownTitle
@@ -93,25 +93,25 @@ export default function LiveTableShare({ runId, scene, board, roomId = null, roo
             {scene && <button type="button" className="dm-control" disabled={Boolean(pending) || confirmStop}
               onClick={() => publish(makeSharedView(scene))}>Show to players</button>}
             {board && <button type="button" className="dm-control" disabled={Boolean(pending) || confirmStop}
-              onClick={() => publish(makeSharedView({ ...scene, ...board }))}>Show board to players</button>}
+              onClick={() => publish(makeSharedView({ ...scene, ...board, kind: 'board' }))}>Show board to players</button>}
           </div>
         </>}
         {roomAdrift && <p className="text-sm text-muted">This session is not connected to its table, so players there will not see this.</p>}
-        {roomId && <h4 className="text-base text-gold">Link for a shared screen (no sign-in)</h4>}
+        {roomId && <h4 className="text-base text-gold">Spectator screen (no sign-in)</h4>}
         {!room ? <div>
           <button type="button" className="dm-control" disabled={Boolean(pending)} onClick={() => change('start')}>
-            {pending === 'start' ? 'Starting…' : 'Share live table'}
+            {pending === 'start' ? 'Starting…' : 'Create spectator link'}
           </button>
         </div> : <>
           {targets.includes('room') && <p className="text-sm text-muted">{room.title ? `Players are seeing ${room.title}.` : 'Players are waiting for you to share a location.'}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="dm-control" onClick={copyLink}>Copy player link</button>
-            <a className="dm-control" href={playerLink} target="_blank" rel="noopener noreferrer">Open player view ↗</a>
+            <button type="button" className="dm-control" onClick={copyLink}>Copy spectator link</button>
+            <a className="dm-control" href={playerLink} target="_blank" rel="noopener noreferrer">Open spectator screen ↗</a>
             {!confirmStop && <button type="button" className="dm-control" disabled={Boolean(pending)}
               onClick={() => setConfirmStop(true)}>Stop sharing</button>}
           </div>
           {confirmStop && <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Stop sharing?">
-            <p>Stopping sharing turns off this player link.</p>
+            <p>Stopping sharing turns off this spectator link.</p>
             <button type="button" className="dm-control" disabled={Boolean(pending)} onClick={() => change('stop')}>Turn off link</button>
             <button type="button" className="dm-control" disabled={Boolean(pending)} onClick={() => setConfirmStop(false)}>Keep sharing</button>
           </div>}

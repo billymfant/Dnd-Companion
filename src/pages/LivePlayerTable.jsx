@@ -39,8 +39,7 @@ function PlayerView({ token }) {
     <h1>{offline ? 'Reconnecting to your table…' : 'Waiting for the DM to share a location'}</h1>
   </main>
 
-  const { campaignTitle, title, readAloud, picture, board, boardState } = room.view
-  const view = makeSharedView({ campaignTitle, title, readAloud, picture, board, saved: boardState })
+  const view = makeSharedView({ ...room.view, saved: room.view.boardState })
   return <main className="player-table">
     <header aria-live="polite">
       <p className="text-sm text-muted">{view.campaignTitle}</p>

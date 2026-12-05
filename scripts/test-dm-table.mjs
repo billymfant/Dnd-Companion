@@ -1,6 +1,7 @@
 // DM Helper table tools: dice, initiative tracker and party import. Pure logic.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { applyCombatResults, combatActions, previewCombatAction, resolveCombatTarget, undoCombatAction, withCombatLog } from '../src/dm/combat-actions.js'
 import { parseDice, rollExpression, rollD20, rollDie } from '../src/dm/dice.js'
 import {
   parseCreatures, startCombat, ordered, nextTurn, previousTurn, changeHp, toggleCondition,
@@ -36,6 +37,77 @@ test('party updates recover an unambiguous player from a legacy fight', () => {
 })
 import { restoreImportedRuns, startImportedRun, toggleFound, updateImportedRun } from '../src/dm/runs.js'
 import { wintersCrest } from '../src/data/winters-crest.js'
+
+test('guided combat waits for initiative, skips defeated monsters and keeps downed heroes', () => {
+  let fight = startCombat({ party: [{ name: 'Asha', hp: 0 }], roster: [{ name: 'A', hp: 7 }, { name: 'B', hp: 7 }] })
+  const [hero, first, second] = fight.combatants
+  fight = updateCombatant(fight, hero.id, { initiative: 18 })
+  assert.equal(nextTurn(fight), fight)
+  fight = updateCombatant(fight, first.id, { initiative: 13, hp: 0 })
+  fight = updateCombatant(fight, second.id, { initiative: 12 })
+  fight = nextTurn(fight)
+  assert.equal(fight.turnId, hero.id)
+  assert.equal(nextTurn(fight).turnId, second.id)
+  const late = addCombatant(fight, { name: 'Late arrival' })
+  assert.equal(nextTurn(nextTurn(late)).turnId, hero.id)
+})
+
+test('creature actions roll one area damage total and resolve each save independently', () => {
+  const fight = startCombat({ party: [{ name: 'Asha', hp: 12, ac: 13 }, { name: 'Corin', hp: 12, ac: 12 }],
+    roster: [{ name: 'Mage', hp: 20, actions: [{ name: 'Flame', damage: '2d6', dc: 13, ability: 'Dexterity', saveSuccess: 'half' }] }] })
+  const [asha, corin, mage] = fight.combatants
+  const [action] = combatActions(mage)
+  const preview = previewCombatAction(action, [asha, corin], { random: faces(6, 5, 2) })
+  const saved = resolveCombatTarget(preview, asha, { save: '13' })
+  const failed = resolveCombatTarget(preview, corin, { save: '11' })
+  assert.deepEqual([saved.damage, failed.damage], [3, 7])
+  const next = applyCombatResults(fight, [saved, failed])
+  assert.deepEqual(next.combatants.map(({ hp }) => hp), [9, 5, 20])
+  const recorded = withCombatLog(fight, next, 'Flame hit two heroes')
+  assert.deepEqual(undoCombatAction(restoreCombat(JSON.parse(JSON.stringify(recorded)))).combatants.map(({ hp }) => hp), [12, 12, 20])
+  assert.equal(undoCombatAction(updateCombatant(recorded, asha.id, { hp: 8 })), null, 'undo must preserve a newer shared-sheet change')
+})
+
+test('campaign variants and player sheet attacks keep their own dice and effects', () => {
+  const attack = combatActions({ kind: 'player' }, { quickAttack: { name: 'Longsword', damage: '1d8 slashing', modifier: 2, bonus: 4 } })[0]
+  assert.equal(attack.damage, '1d8+2')
+  assert.equal(attack.damageType, 'slashing')
+  const ghoul = combatActions({ kind: 'monster', name: 'Ghoul 1' }, null, 'dues-for-the-dead').find(({ name }) => name === 'Claws')
+  assert.equal(ghoul.damage, '2d4+2')
+  assert.equal(ghoul.dc, 10)
+  assert.equal(ghoul.endsNextTurn, false, 'the original encounter uses the original paralysis duration')
+  const winter = combatActions({ kind: 'monster', name: 'The Winter King' }, null, 'winters-crest').find(({ name }) => name.includes('Judgement'))
+  assert.equal(winter.dc, 16)
+  assert.equal(winter.condition, 'Stunned')
+})
+
+test('a roll can initialize a creature’s missing HP at confirmation and undo restores the unknown values', () => {
+  const fight = startCombat({ creatures: 'wolf' })
+  const [wolf] = fight.combatants
+  const preview = previewCombatAction({ name: 'Falling stone', damage: '3' }, [wolf])
+  assert.equal(resolveCombatTarget(preview, wolf).ready, false)
+  const result = resolveCombatTarget(preview, wolf, { startingHp: '8' })
+  const after = applyCombatResults(fight, [result])
+  assert.deepEqual([after.combatants[0].hp, after.combatants[0].maxHp], [5, 8])
+  const restored = undoCombatAction(withCombatLog(fight, after, 'Falling stone'))
+  assert.deepEqual([restored.combatants[0].hp, restored.combatants[0].maxHp], [null, null])
+})
+
+test('a scene NPC can be placed and moved without adding a combatant', () => {
+  const npc = { id: 'cassyt', name: 'Cassyt' }
+  const placed = addNpc(emptyBoard(), npc, 16 / 9)
+  assert.equal(placed.tokens[0].kind, 'npc')
+  assert.equal(addNpc(placed, npc, 16 / 9), placed)
+  const moved = moveToken(placed, placed.tokens[0].id, 0.8, 0.65, 16 / 9)
+  assert.notEqual(moved.tokens[0].x, placed.tokens[0].x)
+  assert.deepEqual(restoreBoard(JSON.parse(JSON.stringify(moved))), moved)
+  const fight = startCombat()
+  const withAlly = addCombatant(fight, { name: 'Sentry', kind: 'ally', hp: 5 })
+  const withTokens = placeMissingCombatants(moved, withAlly, [], 16 / 9)
+  assert.deepEqual(withTokens.tokens[0], moved.tokens[0])
+  assert.equal(withTokens.tokens[1].combatantId, withAlly.combatants[0].id)
+  assert.deepEqual(placeMissingCombatants(withTokens, withAlly, [], 16 / 9), withTokens)
+})
 import { makeWinterPremade, winterPremades } from '../src/data/winter-party.js'
 import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
 
@@ -196,7 +268,7 @@ test('found clues toggle per scene', () => {
 })
 
 // ---- Battle boards and campaign art ----
-import { addFight, addParty, clearEnemies, emptyBoard, moveToken, nudgeToken, removeToken, restoreBoard, setColumns, setUpFight, snap } from '../src/dm/board.js'
+import { addFight, addNpc, addParty, clearEnemies, emptyBoard, moveToken, nudgeToken, placeMissingCombatants, removeToken, restoreBoard, setColumns, setUpFight, snap } from '../src/dm/board.js'
 import { artSummary, findArt, findPortrait } from '../src/dm/campaign-art.js'
 import { listArt } from './build-art-manifest.mjs'
 import { mkdtempSync, mkdirSync as makeDir, writeFileSync as writeFile } from 'node:fs'

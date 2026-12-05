@@ -158,7 +158,7 @@ export default function CompanionSheetPages({ sheet }) {
 // On-screen controls for what changes during a session: hit points,
 // conditions, spell slots, and notes. `onChange` receives a function that
 // maps the current sheet to the next one, so every edit is saved by the owner.
-export function SheetTracker({ sheet, onChange }) {
+export function SheetTracker({ sheet, onChange, shared = false }) {
   const id = useId()
   const [amount, setAmount] = useState('')
   const [message, setMessage] = useState('')
@@ -190,7 +190,7 @@ export function SheetTracker({ sheet, onChange }) {
 
   return <section className="ct-tracker companion-screen-only" aria-labelledby={`${id}-title`}>
     <h2 id={`${id}-title`}>At the table</h2>
-    <p className="ct-lede">Track what changes while you play. Everything here saves to this device as you go.</p>
+    <p className="ct-lede">{shared ? 'Changes here sync with your table as you play.' : 'Track what changes while you play. Everything here saves to this device as you go.'}</p>
     <p className="ct-status" role="status" aria-live="polite">{message}</p>
 
     <div className="ct-grid">

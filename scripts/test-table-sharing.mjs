@@ -30,3 +30,19 @@ test('player links use an opaque token in the URL fragment', () => {
   assert.equal(readSharedLink('#2aeabd9a-d104-4027-adb1-61137fb60616'), '2aeabd9a-d104-4027-adb1-61137fb60616')
   assert.equal(readSharedLink('#1234'), null)
 })
+
+test('a blank combat grid can be revealed without exposing private map files or combat stats', () => {
+  const saved = { cols: 20, grid: true, tokens: [
+    { id: 'hero:private', kind: 'hero', label: 'M', name: 'Mira', x: 0.25, y: 0.5, hp: 9 },
+  ] }
+  const args = { title: 'Outer Forest', board: '/campaign-maps/private.jpg', saved }
+  assert.equal(makeSharedView(args).kind, 'scene')
+  const view = makeSharedView({ ...args, kind: 'board' })
+  assert.deepEqual(view, {
+    kind: 'board', title: 'Outer Forest', campaignTitle: '', board: null,
+    boardState: { cols: 20, grid: true, tokens: [
+      { id: '1', kind: 'hero', label: 'M', name: 'Mira', x: 0.25, y: 0.5 },
+    ] },
+  })
+  assert.deepEqual(makeSharedView({ ...view, saved: view.boardState }), view)
+})

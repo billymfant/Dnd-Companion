@@ -4,10 +4,10 @@ const imagePath = /^\/(?:assets|campaign-art|src\/assets\/scenes)\/[a-z\d/_-]+\.
 const safeArt = (url) => typeof url === 'string' && imagePath.test(url) ? url : null
 const text = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : ''
 
-export function makeSharedView({ campaignTitle, title, readAloud, picture, board, saved }) {
+export function makeSharedView({ kind, campaignTitle, title, readAloud, picture, board, saved }) {
   const image = safeArt(board)
   const header = { campaignTitle: text(campaignTitle, 200), title: text(title, 200) }
-  if (!image) return { kind: 'scene', ...header, readAloud: text(readAloud, 8000), picture: safeArt(picture) }
+  if (kind !== 'board' && !image) return { kind: 'scene', ...header, readAloud: text(readAloud, 8000), picture: safeArt(picture) }
 
   const { cols, grid, tokens } = restoreBoard(saved)
   return { kind: 'board', ...header, board: image, boardState: { cols, grid,

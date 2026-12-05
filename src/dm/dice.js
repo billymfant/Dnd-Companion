@@ -25,16 +25,17 @@ export function parseDice(text) {
   return terms.some((term) => term.dice) ? terms : null
 }
 
-export function rollExpression(text, random = Math.random) {
+export function rollExpression(text, random = Math.random, critical = false) {
   const terms = parseDice(text)
   if (!terms) return null
   let total = 0
   const parts = []
   for (const term of terms) {
     if (term.dice) {
-      const rolls = Array.from({ length: term.dice }, () => rollDie(term.sides, random))
+      const count = critical ? term.dice * 2 : term.dice
+      const rolls = Array.from({ length: count }, () => rollDie(term.sides, random))
       total += term.factor * rolls.reduce((sum, value) => sum + value, 0)
-      parts.push(`${term.factor < 0 ? '−' : parts.length ? '+' : ''}${term.dice}d${term.sides} [${rolls.join(', ')}]`)
+      parts.push(`${term.factor < 0 ? '−' : parts.length ? '+' : ''}${count}d${term.sides} [${rolls.join(', ')}]`)
     } else {
       total += term.flat
       parts.push(`${term.flat < 0 ? '−' : '+'}${Math.abs(term.flat)}`)

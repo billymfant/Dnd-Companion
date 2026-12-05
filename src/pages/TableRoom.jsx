@@ -4,7 +4,7 @@ import { useAuth } from '../realm/AuthProvider.jsx'
 import { RealmHeader } from '../realm/components.jsx'
 import { isLocalPreview, isSupabaseConfigured } from '../lib/supabase-config.js'
 import {
-  forgetInvite, joinMessage, joinTableRoom, leaveTableRoom, listTableRooms, lobbyState, peekTableRoom,
+  forgetDmInvite, forgetInvite, joinMessage, joinTableRoom, leaveTableRoom, listTableRooms, lobbyState, peekTableRoom,
   readableRoom, readFailure, readTableRoom, rememberInvite, safeRoomSheet, UNREADABLE_SHEET,
 } from '../dm/rooms.js'
 import { readSharedLink } from '../dm/table-sharing.js'
@@ -31,23 +31,32 @@ export default function TableRoom() {
   const available = isSupabaseConfigured && !isLocalPreview
 
   // A signed-out player keeps the invite through sign-up and email confirmation.
-  useEffect(() => { if (available && ready && !user && token) rememberInvite(token) }, [available, ready, user, token])
+  useEffect(() => {
+    if (available && ready && !user && token) {
+      forgetDmInvite()
+      rememberInvite(token)
+    }
+  }, [available, ready, user, token])
 
   return <div className="sr-app">
     <RealmHeader back={id ? '/tables' : '/menu'} />
     {!available ? <main className="sr-main"><p>Tables are available on the hosted app.</p></main> :
       !ready ? <main className="sr-main"><p role="status">Opening your tables…</p></main> :
-      !user ? <SignIn from={from} /> :
+      !user ? <SignIn from={from} invited={Boolean(token)} /> :
       joining ? <JoinTable key={token} token={token} name={user.user_metadata?.display_name ?? ''} /> :
       id ? <Room key={`${user.id}:${id}`} id={id} from={from} /> :
       <MyTables key={user.id} />}
   </div>
 }
 
-function SignIn({ from }) {
+function SignIn({ from, invited = false }) {
   return <main className="sr-main space-y-3">
-    <h1 className="text-3xl text-gold">Your tables</h1>
-    <Link className="sr-button" to="/account" state={{ from }}>Sign in to continue</Link>
+    <h1 className="text-3xl text-gold">{invited ? 'Join your table' : 'Your tables'}</h1>
+    {invited && <p>Sign in or create an account to join the table and choose your hero.</p>}
+    <div className="flex flex-wrap gap-2">
+      <Link className="sr-button" to="/account" state={{ from }}>Sign in to continue</Link>
+      {invited && <Link className="sr-secondary" to="/account?mode=register" state={{ from }}>Create an account</Link>}
+    </div>
   </main>
 }
 
@@ -157,7 +166,12 @@ function Room({ id, from }) {
       let again = true
       try {
         const next = await readTableRoom(id)
-        if (active && request === latest) { setRoom(readableRoom(next)); setStatus('ok') }
+        if (active && request === latest) {
+          const current = readableRoom(next)
+          setRoom(current)
+          setStatus('ok')
+          return current
+        }
       } catch (failure) {
         const kind = readFailure(failure)
         again = kind === 'offline'
@@ -193,8 +207,8 @@ function Room({ id, from }) {
       backLabel={`Back to ${room.name}`} onSaved={onChanged} /></>
   }
 
-  const shown = tab ?? (room.playing ? 'table' : 'lobby')
   const { mine } = lobbyState(room)
+  const shown = tab ?? (room.playing && (room.role === 'dm' || mine) ? 'table' : 'lobby')
   async function leave() {
     await leaveTableRoom(room.id)
     navigate('/tables', { replace: true })
@@ -211,7 +225,7 @@ function Room({ id, from }) {
           aria-pressed={shown === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>
     </div>
-    {shown === 'lobby' ? <Lobby room={room} onChanged={onChanged} onLeave={leave} /> :
+    {shown === 'lobby' ? <Lobby room={room} onChanged={onChanged} onLeave={leave} onHeroTaken={() => setTab('hero')} /> :
       shown === 'table' ? <TableView view={room.view} /> :
       mine?.sheet ? <MyHero room={room} hero={mine} onSaved={onChanged} /> :
       <div className="sr-main pt-6"><p>{mine?.unreadable ? UNREADABLE_SHEET : 'Take a hero in the lobby first.'}</p></div>}

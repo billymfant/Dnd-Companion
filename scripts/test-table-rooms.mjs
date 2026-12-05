@@ -5,7 +5,7 @@ import { applyCampaignSheets } from '../src/dm/campaign-characters.js'
 import { startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { startRun, updateRun } from '../src/data/high-forest.js'
 import {
-  forgetInvite, inviteExpired, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, plainError,
+  dmInvitePath, forgetInvite, inviteExpired, inviteLink, joinMessage, lobbyState, mergeRoomParty, partyFromRoom, pendingInvite, plainError,
   readableRoom, readFailure, rememberInvite, returnPathAllowed, roomLinkState, roomRows, roomSyncEnabled, safeRoomSheet,
   tablesForRun,
 } from '../src/dm/rooms.js'
@@ -193,9 +193,9 @@ test('a restored session backup is a new session without a table', () => {
 })
 test('only known in-app paths are accepted as a sign-in return path', () => {
   const id = '11111111-1111-4111-8111-111111111111'
-  for (const ok of ['/dm-helper', '/realms', '/tables', `/tables/join#${id}`, `/tables/${id}`, `/tables/${id}?hero=${id}`])
+  for (const ok of ['/dm-helper', dmInvitePath(id), '/realms', '/tables', `/tables/join#${id}`, `/tables/${id}`, `/tables/${id}?hero=${id}`])
     assert.equal(returnPathAllowed(ok), true, ok)
-  for (const bad of ['//evil.test', 'https://evil.test', '/tables/../account', `/tables/join#${id}x`, `/tables/${id}?next=//evil.test`, undefined])
+  for (const bad of ['//evil.test', 'https://evil.test', '/tables/../account', `/tables/join#${id}x`, `/tables/${id}?next=//evil.test`, `${dmInvitePath(id)}&next=//evil.test`, undefined])
     assert.equal(returnPathAllowed(bad), false, String(bad))
 })
 test('a remembered invite is skipped quietly when storage is blocked', () => {

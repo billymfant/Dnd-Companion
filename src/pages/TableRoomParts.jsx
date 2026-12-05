@@ -6,7 +6,7 @@ import { makeSharedView } from '../dm/table-sharing.js'
 import { readLibrary } from './companion-library.js'
 
 // Heroes, holders and the player's own choices: take, give back, bring a character, leave.
-export function Lobby({ room, onChanged, onLeave }) {
+export function Lobby({ room, onChanged, onLeave, onHeroTaken }) {
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [confirmLeave, setConfirmLeave] = useState(false)
@@ -32,14 +32,19 @@ export function Lobby({ room, onChanged, onLeave }) {
   return <div className="sr-main pt-6 space-y-5">
     <section aria-labelledby="room-heroes" className="space-y-3">
       <h2 id="room-heroes" className="text-2xl text-gold">Heroes</h2>
-      {heroes.length === 0 ? <p className="text-muted">No heroes at this table yet.</p> :
+      {player && state.canTake && state.free.length > 0 && <p className="text-muted">Choose an available hero to open your character sheet.</p>}
+      {player && state.mine?.sheet && <button className="sr-button" type="button" onClick={onHeroTaken}>Open my hero</button>}
+      {heroes.length === 0 ? <p className="text-muted">{player ? 'Your DM hasn’t added heroes yet. You can also offer one of your saved characters.' : 'No heroes at this table yet.'}</p> :
         <ul className="cl-list">{heroes.map((hero) => <li className="cl-card space-y-2" key={hero.id}>
           <h3 className="text-xl">{hero.name}</h3>
           <p>{hero.unreadable ? UNREADABLE_SHEET : `${hero.className} · Level ${hero.level}`}</p>
           <p className="text-muted">{hero.holder ? `Held by ${holderName(hero.holder)}` : 'Free'}</p>
           <div className="flex flex-wrap gap-2">
-            {player && !hero.holder && state.canTake && <button type="button" className="dm-control" disabled={Boolean(pending)}
-              aria-label={`Take ${hero.name}`} onClick={() => change('take', () => manageRoomHero(hero.id, 'take'))}>Take</button>}
+            {player && !hero.holder && state.canTake && <button type="button" className="sr-button" disabled={Boolean(pending)}
+              aria-label={`Choose ${hero.name}`} onClick={() => act('take', async () => {
+                await manageRoomHero(hero.id, 'take')
+                if (lobbyState(await onChanged()).mine?.sheet) onHeroTaken()
+              })}>Choose hero</button>}
             {hero.mine && state.canRelease && <button type="button" className="dm-control" disabled={Boolean(pending)}
               aria-label={`Give back ${hero.name}`} onClick={() => change('release', () => manageRoomHero(hero.id, 'release'))}>Give back</button>}
             {hero.sheet && !hero.mine && <Link className="dm-control" to={`?hero=${hero.id}`}
@@ -79,8 +84,7 @@ export function Lobby({ room, onChanged, onLeave }) {
 // The location the DM has shared, drawn the way the anonymous player link draws it.
 export function TableView({ view: shared }) {
   if (!shared) return <section className="player-table"><h2 className="font-display text-3xl text-gold" role="status">Waiting for the DM to share a location</h2></section>
-  const { campaignTitle, title, readAloud, picture, board, boardState } = shared
-  const view = makeSharedView({ campaignTitle, title, readAloud, picture, board, saved: boardState })
+  const view = makeSharedView({ ...shared, saved: shared.boardState })
   return <section className="player-table">
     <header aria-live="polite">
       <p className="text-sm text-muted">{view.campaignTitle}</p>

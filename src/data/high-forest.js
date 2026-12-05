@@ -53,6 +53,7 @@ export function updateRun(run, changes) {
     notes: changes.notes ?? run.notes,
     finished: changes.finished ?? run.finished,
     ...updatePartyState(run, changes),
+    ...(changes.boards !== undefined && { boards: changes.boards }),
     ...(changes.roomId !== undefined && { roomId: changes.roomId }),
   }
 }

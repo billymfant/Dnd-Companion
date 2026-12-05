@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import DMActionReference from '../components/DMActionReference.jsx'
-import { CombatTracker, DiceTray } from './TableTools.jsx'
+import { DiceTray } from './TableTools.jsx'
+import CombatTracker from './CombatTracker.jsx'
 import PartyPanel from './PartyPanel.jsx'
 import RoomPanel from './RoomPanel.jsx'
 import useTableRoom from './useTableRoom.js'
@@ -8,7 +9,7 @@ import { updatePartyState } from './party.js'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children,
+  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children, campaignId,
 }) {
   const id = useId()
   const heading = useRef(null)
@@ -28,12 +29,15 @@ export default function SessionWorkspace({
       const ac = after.ac !== before.ac
       const conditions = JSON.stringify(after.conditions ?? []) !== JSON.stringify(before.conditions ?? [])
       if (hp || max || ac || conditions) {
-        shared.changeHero(before.id, (sheet) => ({
-          ...sheet,
-          hp: { ...sheet.hp, ...(hp && { current: after.hp }), ...(max && { max: after.maxHp }) },
-          ...(ac && { ac: after.ac }),
-          ...(conditions && { conditions: after.conditions }),
-        }))
+        shared.changeHero(before.id, (sheet) => {
+          if ((hp && sheet.hp.current !== before.hp) || (max && sheet.hp.max !== before.maxHp) ||
+              (ac && sheet.ac !== before.ac) || (conditions && JSON.stringify(sheet.conditions ?? []) !== JSON.stringify(before.conditions ?? []))) {
+            throw new Error(`${before.name}’s shared sheet changed. Check the latest stats before applying the result again.`)
+          }
+          return { ...sheet,
+            hp: { ...sheet.hp, ...(hp && { current: after.hp }), ...(max && { max: after.maxHp }) },
+            ...(ac && { ac: after.ac }), ...(conditions && { conditions: after.conditions }) }
+        })
       }
     }
   }
@@ -45,7 +49,7 @@ export default function SessionWorkspace({
     previous.current = { tool, sceneTitle }
   }, [id, tool, sceneTitle])
   const tools = [
-    ['scene', 'Scene'], ['locations', 'Locations'], ...(map ? [['map', 'Map']] : []),
+    ['scene', 'Scene'], ['locations', 'Locations'], ...(map || (combat && board) ? [['map', 'Map']] : []),
     ...(siege ? [['siege', 'Siege']] : []),
     ...(people ? [['people', 'People']] : []),
     ['party', 'Party'],
@@ -53,7 +57,10 @@ export default function SessionWorkspace({
   ]
   const otherPanels = {
     locations,
-    map,
+    map: combat && board ? <div className="grid gap-3"><h3 className="text-lg text-gold">Live battle board</h3>{board}
+      {map && <details><summary className="dm-control cursor-pointer">Adventure map and routes</summary>{map}</details>}
+      <button type="button" className="dm-control justify-self-start" onClick={() => onTool('combat')}>Open combat tracker</button>
+    </div> : map,
     people,
     siege,
     party: <div className="grid gap-4">
@@ -64,10 +71,10 @@ export default function SessionWorkspace({
       }} />
     </div>,
     // One screen for a fight: the board on top, turn order and hit points under it.
-    combat: <div className="grid gap-3">{board}<CombatTracker combat={combat} onCombat={(next) => {
+    combat: <CombatTracker key={combat?.combatants[0]?.id ?? 'setup'} board={board} combat={combat} onCombat={(next) => {
       syncVitals({ combat: next })
       onCombat(next)
-    }} party={party} /></div>,
+    }} party={party} campaignId={campaignId} />,
     dice: <DiceTray />,
     rules: <DMActionReference embedded />,
     notes: <label className="grid gap-2">Session notes
@@ -80,6 +87,8 @@ export default function SessionWorkspace({
       <p>{title}</p>
       <h2 ref={heading} tabIndex={-1}>{sceneTitle}</h2>
       <p className="text-sm text-muted">{party.map((hero) => `${hero.name} · Lv. ${hero.level}`).join(' / ')}</p>
+      <button type="button" className="dm-control justify-self-start" aria-controls={`${id}-party`}
+        aria-expanded={tool === 'party'} onClick={() => onTool('party')}>Invite players</button>
     </header>
     {roomId && shared.error && <p role="alert">{shared.error}</p>}
     <div className="dm-tool-strip" role="group" aria-label="Session tools">

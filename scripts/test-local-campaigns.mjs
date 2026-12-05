@@ -1,5 +1,8 @@
 ﻿import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { listArt } from './build-art-manifest.mjs'
+import { findArt, findPortrait } from '../src/dm/campaign-art.js'
 import { localCampaigns } from '../src/data/local-campaigns.js'
 import { restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
@@ -46,4 +49,21 @@ test('a saved session can be archived and restored without losing progress', () 
   const back = setArchived(reloaded, first.id, false)
   assert.equal(splitArchived(back).archived.length, 0)
   assert.equal(readSessionBackup(JSON.stringify(makeSessionBackup(reloaded[0]))).run.notes, 'Keep me')
+})
+
+test('Dues for the Dead has shareable art and a playable investigation through the debrief', () => {
+  const campaign = localCampaigns.find(({ id }) => id === 'dues-for-the-dead')
+  const art = listArt(fileURLToPath(new URL('../public/campaign-art', import.meta.url)))
+  for (const scene of campaign.scenes) {
+    const { picture, board } = findArt(art, campaign.id, scene.id)
+    assert.ok(picture, `Missing scene illustration: ${scene.id}`)
+    if (scene.encounters.length) assert.ok(board, `Missing encounter board: ${scene.id}`)
+  }
+  for (const npc of campaign.npcs) assert.ok(findPortrait(art, campaign.id, npc.id), `Missing portrait: ${npc.id}`)
+
+  const scenes = new Map(campaign.scenes.map((scene) => [scene.id, scene]))
+  assert.ok(scenes.get('crime').clues.length, 'Give the investigation clues the DM can check off')
+  assert.ok(scenes.get('sentinel').decisions.some(({ id }) => id === 'dues-alarm'), 'Record whether the wizard was warned')
+  assert.ok(scenes.get('wizard').leads_to.some(({ sceneId }) => sceneId === 'report'), 'The party can debrief even if the wizard escapes')
+  assert.equal(scenes.get('report').ending, true)
 })

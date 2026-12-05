@@ -9,7 +9,7 @@ import LiveTableShare from './LiveTableShare.jsx'
 import { WinterClock, WinterMap } from './WinterSiege.jsx'
 import Board from './Board.jsx'
 import People from './People.jsx'
-import { setUpFight } from './board.js'
+import { combatBoardFight, setUpFight } from './board.js'
 import { findArt, useCampaignArt } from './campaign-art.js'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
@@ -149,7 +149,7 @@ function AskHelper({ campaignId, sceneId, run }) {
   </section>
 }
 
-function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, onTool }) {
+function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, onTool, onShowBoard }) {
   const baseline = baselineParty(pkg.party_size)
   const chapter = pkg.chapters.find((c) => c.id === scene.chapterId)
   const here = pkg.npcs.filter((npc) => scene.npcIds.includes(npc.id))
@@ -161,18 +161,18 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
       <p className="text-sm text-muted">{[chapter?.title, KIND[scene.kind], pages(scene.page_start, scene.page_end)].filter(Boolean).join(' · ')}</p>
       {scene.summary && <p>{scene.summary}</p>}
     </header>
-    {(art.picture || art.board) && <section className="grid gap-2" aria-label="Scene picture and players’ screen">
+    {(art.picture || onShowBoard) && <section className="grid gap-2" aria-label="Scene picture and players’ screen">
       {art.picture && <img className="dm-scene-art" src={art.picture} alt={`Illustration of ${scene.title}`} loading="lazy" />}
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && !run.shown.board && !run.shown.npcId}
-          onClick={() => onChange({ shown: { sceneId: scene.id, board: false } })}>Show picture on this device</button>
-        {art.board && <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && Boolean(run.shown.board)}
-          onClick={() => onChange({ shown: { sceneId: scene.id, board: true } })}>Show board on this device</button>}
-        {art.board && <button type="button" className="dm-control" onClick={() => onTool('combat')}>Open board</button>}
+          onClick={() => onChange({ shown: { sceneId: scene.id, board: false } })}>{art.picture ? 'Show picture on this device' : 'Show scene on this device'}</button>
+        {onShowBoard && <button type="button" className="dm-control" aria-pressed={run.shown?.sceneId === scene.id && Boolean(run.shown.board)}
+          onClick={onShowBoard}>Show board on this device</button>}
+        {onShowBoard && <button type="button" className="dm-control" onClick={() => onTool('combat')}>Open board</button>}
         <Link className="sr-secondary" to={`/table/${run.id}`} target="_blank" rel="noopener noreferrer">Open same-device screen ↗</Link>
       </div>
       <p className="text-sm text-muted">{run.shown?.npcId ? `Players are seeing ${pkg.npcs.find(({ id }) => id === run.shown.npcId)?.name ?? 'a character'}.`
-        : run.shown?.sceneId === scene.id ? `Players are seeing this scene’s ${run.shown.board ? 'board' : 'picture'}.`
+        : run.shown?.sceneId === scene.id ? `Players are seeing this scene’s ${run.shown.board ? 'board' : art.picture ? 'picture' : 'narration'}.`
         : run.shown ? `Players are still seeing “${pkg.scenes.find(({ id }) => id === run.shown.sceneId)?.title ?? 'an earlier scene'}”.`
         : 'Players see nothing until you press a Show button.'}</p>
     </section>}
@@ -253,12 +253,12 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
 }
 
 // The at-the-table view for an imported campaign.
-export default function ImportedRun({ run, onChange, localPackage = null }) {
+export default function ImportedRun({ run, onChange, localPackage = null, openInvites = false }) {
   const [fetched, setPkg] = useState(null)
   const pkg = localPackage ?? fetched
   const [error, setError] = useState('')
   const [showOverview, setShowOverview] = useState(!localPackage && run.visited.length <= 1 && !run.notes)
-  const [tool, setTool] = useState('scene')
+  const [tool, setTool] = useState(openInvites ? 'party' : 'scene')
   const [roomLink, setRoomLink] = useState('none')
   const isWinter = localPackage?.id === 'winters-crest'
   const artwork = useCampaignArt()
@@ -278,13 +278,20 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
 
   const scene = pkg.scenes.find((s) => s.id === run.sceneId) || pkg.scenes[0]
   const art = findArt(artwork, pkg.id, scene.id)
-  // Loads one encounter against the party and, when the scene has a board, puts everyone on it.
+  const boardUrl = art.board?.url ?? (isWinter && scene.floor ? `/campaign-maps/winters-crest/${scene.floor}.jpg` : undefined)
+  const fallbackBoardId = `battle-${scene.id}`
+  const boardId = art.board?.id ?? fallbackBoardId
+  const encounterBoard = run.combat && combatBoardFight(run.combat)
+  const hasBoard = Boolean(art.board || run.combat)
+  const savedBoard = run.boards?.[boardId] ?? run.boards?.[fallbackBoardId] ?? (encounterBoard && setUpFight(null, run.party, encounterBoard))
+  // Loads one encounter and puts the combatants on the scene's board.
   const fightChanges = (written, sceneId) => {
     const enc = run.scaled && written.roster?.length ? { ...written, roster: scaleRoster(written.roster, run.party.length, baselineParty(pkg.party_size)) } : written
-    const board = findArt(artwork, pkg.id, sceneId).board
+    const boardKey = findArt(artwork, pkg.id, sceneId).board?.id ?? `battle-${sceneId}`
+    const combat = startCombat({ party: run.party, creatures: enc.creatures, roster: enc.roster, name: enc.name })
     return {
-      combat: startCombat({ party: run.party, creatures: enc.creatures, roster: enc.roster, name: enc.name }),
-      ...(board && enc.roster?.length ? { boards: { ...run.boards, [board.id]: setUpFight(run.boards?.[board.id], run.party, enc) } } : {}),
+      combat,
+      boards: { ...run.boards, [boardKey]: setUpFight(run.boards?.[boardKey], run.party, enc.roster?.length ? enc : combatBoardFight(combat)) },
     }
   }
   const change = (changes) => {
@@ -298,8 +305,8 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
   return <div ref={top} className="grid gap-3">
     <LiveTableShare runId={run.id} scene={!showOverview && {
       campaignTitle: pkg.title, title: scene.title, readAloud: scene.read_aloud, picture: art.picture,
-    }} board={!showOverview && art.board && { board: art.board.url, saved: run.boards?.[art.board.id] }} roomId={run.roomId ?? null} roomLink={roomLink} />
-    <SessionWorkspace runId={run.id} roomId={run.roomId ?? null} onRoom={(roomId) => change({ roomId })} onRoomLink={setRoomLink} title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
+    }} board={!showOverview && hasBoard && { board: art.board?.url, saved: savedBoard }} roomId={run.roomId ?? null} roomLink={roomLink} />
+    <SessionWorkspace runId={run.id} campaignId={pkg.id} roomId={run.roomId ?? null} onRoom={(roomId) => change({ roomId })} onRoomLink={setRoomLink} title={pkg.title} sceneTitle={showOverview ? 'Before you play' : scene.title}
       onPartySync={(campaignSheets) => change({ campaignSheets })}
       tool={tool} onTool={setTool} party={run.party} onHeroUpdate={(heroUpdate) => change({ heroUpdate })}
       combat={run.combat} onCombat={(combat) => change({ combat })}
@@ -307,9 +314,10 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
       map={isWinter ? <WinterMap key={scene.id} initialFloor={scene.floor} /> :
         localPackage && <AdventureMap key={scene.id} campaign={pkg} scene={scene} decisions={run.decisions}
           onNavigate={(sceneId) => change({ sceneId })} />}
-      board={!showOverview && art.board && <Board key={art.board.id} url={art.board.url} title={scene.title} party={run.party}
-        fights={scene.encounters} saved={run.boards?.[art.board.id]}
-        onChange={(next) => change({ boards: { ...run.boards, [art.board.id]: next } })} />}
+      board={!showOverview && hasBoard && <Board key={boardId} url={boardUrl} title={scene.title} party={run.party}
+        fights={scene.encounters.filter(({ roster }) => roster?.length)} npcs={pkg.npcs.filter(({ id }) => scene.npcIds.includes(id))} combat={run.combat}
+        saved={savedBoard}
+        onChange={(next) => change({ boards: { ...run.boards, [boardId]: next } })} />}
       people={!showOverview && pkg.npcs.length > 0 && <People pkg={pkg} scene={scene} run={run} art={artwork} onChange={change} />}
       siege={isWinter && <WinterClock value={run.siege} rescued={run.decisions?.['soft-safe']}
         onChange={(siege) => change({ siege })} onLastStand={() => change({ sceneId: 'last-stand' })} onDawn={() => change({ sceneId: 'dawn' })} />}
@@ -333,6 +341,9 @@ export default function ImportedRun({ run, onChange, localPackage = null }) {
         ? <div className="grid gap-4"><Overview pkg={pkg} />{!localPackage && <AskHelper campaignId={pkg.id} sceneId="" run={run} />}
           <div><button className={button} onClick={() => change({ sceneId: scene.id })}>{run.visited.length > 1 ? `Back to ${scene.title}` : `Start at ${scene.title}`}</button></div></div>
         : <Scene pkg={pkg} scene={scene} run={run} onChange={change} local={Boolean(localPackage)} art={art} onTool={setTool}
+          onShowBoard={hasBoard ? () => change({ shown: { sceneId: scene.id, board: true },
+            ...(savedBoard && { boards: { ...run.boards, [boardId]: savedBoard } }),
+          }) : undefined}
           onSiege={isWinter ? () => setTool('siege') : undefined} onStartCombat={(enc) => {
           change(fightChanges(enc, scene.id))
           setTool('combat')

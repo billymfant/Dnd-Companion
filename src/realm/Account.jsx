@@ -4,7 +4,7 @@ import { supabase, isLocalPreview, isSupabaseConfigured } from '../lib/supabase.
 import { useAuth } from './AuthProvider.jsx'
 import { Field, Notice, RealmHeader, PageHeading } from './components.jsx'
 import { friendlyError } from './api.js'
-import { forgetInvite, pendingInvite, returnPathAllowed } from '../dm/rooms.js'
+import { dmInvitePath, forgetDmInvite, forgetInvite, pendingDmInvite, pendingInvite, rememberDmInvite, returnPathAllowed } from '../dm/rooms.js'
 
 export default function Account() {
   const [params] = useSearchParams()
@@ -17,15 +17,22 @@ export default function Account() {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const location = useLocation()
-  const requestedPath = location.state?.from
+  const { from: requestedPath, guestRunId } = location.state ?? {}
+  const explicitReturn = returnPathAllowed(requestedPath) ? requestedPath : null
+  const guestReturn = guestRunId && explicitReturn === dmInvitePath(guestRunId) ? guestRunId : null
   const signedIn = ready && user && !recovery
   const invite = signedIn ? pendingInvite() : null
+  const dmRun = signedIn ? guestReturn ?? pendingDmInvite() : null
+  const from = explicitReturn ?? (dmRun ? dmInvitePath(dmRun) : invite ? `/tables/join#${invite}` : isLocalPreview ? '/realms' : '/tables')
   // The redirect carries the invite in the link from here on; render stays pure, so forget it once committed.
-  useEffect(() => { if (invite) forgetInvite() }, [invite])
+  useEffect(() => {
+    if (signedIn) {
+      forgetInvite()
+      forgetDmInvite()
+    }
+  }, [signedIn])
   if (signedIn) {
-    const from = invite ? `/tables/join#${invite}` : returnPathAllowed(requestedPath) ? requestedPath
-      : isLocalPreview ? '/realms' : '/tables' // The local preview has realms but no tables.
-    return <Navigate to={from} replace />
+    return <Navigate to={from} replace state={dmRun && from === dmInvitePath(dmRun) ? { guestRunId: dmRun } : null} />
   }
   const actualMode = recovery ? 'recovery' : mode
   const previewLogin = isLocalPreview && actualMode === 'login'
@@ -43,8 +50,14 @@ export default function Account() {
         response = await supabase.auth.signInWithPassword({ email: loginEmail, password })
       }
       if (response.error) throw response.error
-      if (actualMode === 'register' && !response.data.session) setMessage('Check your email to confirm your account, then sign in here.')
-      if (actualMode === 'reset') setMessage('If an account exists for that email, you’ll receive a password reset link.')
+      if (actualMode === 'register' && !response.data.session) {
+        if (guestReturn) rememberDmInvite(guestReturn)
+        setMessage('Check your email to confirm your account, then sign in here.')
+      }
+      if (actualMode === 'reset') {
+        if (guestReturn) rememberDmInvite(guestReturn)
+        setMessage('If an account exists for that email, you’ll receive a password reset link.')
+      }
       if (actualMode === 'recovery') finishRecovery()
     } catch (e) { setError(friendlyError(e)) } finally { setBusy(false) }
   }

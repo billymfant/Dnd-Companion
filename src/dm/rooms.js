@@ -7,6 +7,7 @@ import { readSharedLink } from './table-sharing.js'
 export { safeRoomSheet }
 
 const INVITE_KEY = 'dnd-companion:pending-room-invite:v1'
+const DM_INVITE_KEY = 'dnd-companion:pending-dm-invite:v1'
 
 async function rpc(name, args) {
   const { supabase } = await import('../lib/supabase.js')
@@ -91,6 +92,7 @@ export function lobbyState(room) {
 }
 
 export const inviteLink = (token, origin) => `${origin}/tables/join#${token}`
+export const dmInvitePath = (runId) => `/dm-helper?run=${runId}&invite=1`
 
 // An invite whose date has passed. A missing or unreadable date is left to the server to judge.
 export function inviteExpired(invite, now = Date.now()) {
@@ -127,9 +129,23 @@ export function pendingInvite(storage = globalThis.localStorage) {
   } catch { return null }
 }
 
+// Account emails can open a fresh tab, so history state alone cannot carry the DM's session.
+export function rememberDmInvite(runId, storage = globalThis.localStorage) {
+  try { storage.setItem(DM_INVITE_KEY, JSON.stringify({ runId, until: Date.now() + 24 * 60 * 60 * 1000 })) } catch { /* Continue without a return path. */ }
+}
+export function forgetDmInvite(storage = globalThis.localStorage) {
+  try { storage.removeItem(DM_INVITE_KEY) } catch { /* Storage is optional. */ }
+}
+export function pendingDmInvite(storage = globalThis.localStorage) {
+  try {
+    const saved = JSON.parse(storage.getItem(DM_INVITE_KEY))
+    return saved?.until > Date.now() ? readSharedLink(`#${saved.runId}`) : null
+  } catch { return null }
+}
+
 // Where a sign-in may send the player back to: only known in-app screens.
 const UUID = '[\\da-f]{8}-(?:[\\da-f]{4}-){3}[\\da-f]{12}'
-const RETURN_PATH = new RegExp(`^/(?:dm-helper|tables|tables/join#${UUID}|tables/${UUID}(?:\\?hero=${UUID})?)$`, 'i')
+const RETURN_PATH = new RegExp(`^/(?:dm-helper(?:\\?run=${UUID}&invite=1)?|tables|tables/join#${UUID}|tables/${UUID}(?:\\?hero=${UUID})?)$`, 'i')
 export const returnPathAllowed = (path) =>
   typeof path === 'string' && (RETURN_PATH.test(path) || /^\/realm[\w/-]*$/.test(path))
 

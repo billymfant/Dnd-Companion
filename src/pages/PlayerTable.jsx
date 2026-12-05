@@ -29,7 +29,8 @@ export default function PlayerTable() {
   if (!run) return <main className="player-table"><h1>Waiting for the game</h1><p>Open this screen from the Dungeon Master’s session, in the same browser.</p></main>
   if (!scene) return <main className="player-table"><p className="text-sm text-muted">{run.campaignTitle}</p><h1>The adventure is about to begin</h1></main>
   const { picture, board } = findArt(art, run.campaignId, scene.id)
-  const showBoard = run.shown.board && board
+  const fallbackKey = `battle-${scene.id}`
+  const boardId = board?.id ?? fallbackKey
   // A character the DM is introducing: name, role and portrait only.
   const person = run.shown.npcId && pkg.npcs?.find(({ id }) => id === run.shown.npcId)
   if (person) {
@@ -41,7 +42,7 @@ export default function PlayerTable() {
   }
   return <main className="player-table">
     <header><p className="text-sm text-muted">{run.campaignTitle}</p><h1>{scene.title}</h1></header>
-    {showBoard ? <Board url={board.url} title={scene.title} saved={run.boards?.[board.id]} /> : <>
+    {run.shown.board ? <Board key={boardId} url={board?.url} title={scene.title} saved={run.boards?.[boardId] ?? run.boards?.[fallbackKey]} /> : <>
       {picture && <img className="dm-scene-art" src={picture} alt={`Illustration of ${scene.title}`} />}
       <blockquote>{scene.read_aloud}</blockquote>
     </>}
