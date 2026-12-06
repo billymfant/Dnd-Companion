@@ -11,6 +11,8 @@ import Board from './Board.jsx'
 import People from './People.jsx'
 import { combatBoardFight, setUpFight } from './board.js'
 import { findArt, useCampaignArt } from './campaign-art.js'
+import { isWorldRun, worldDestinations } from '../data/connected-world.js'
+import WorldMap from './WorldMap.jsx'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
 const field = 'rounded border border-panel-2 bg-ink px-3 py-2 text-parchment'
@@ -149,7 +151,7 @@ function AskHelper({ campaignId, sceneId, run }) {
   </section>
 }
 
-function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, onTool, onShowBoard }) {
+function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, onTool, onShowBoard, canContinue }) {
   const baseline = baselineParty(pkg.party_size)
   const chapter = pkg.chapters.find((c) => c.id === scene.chapterId)
   const here = pkg.npcs.filter((npc) => scene.npcIds.includes(npc.id))
@@ -246,6 +248,7 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
           <button className={button} onClick={() => onChange({ sceneId: nextInBook.id })}>Next in the book: {nextInBook.title}</button>}
         {(scene.ending || !nextInBook) &&
           (run.finished ? <p role="status">Adventure complete</p> : <button className={button} onClick={() => onChange({ finished: true })}>Finish the adventure</button>)}
+        {run.finished && canContinue && <button type="button" className={button} onClick={() => onTool('world')}>Continue adventure</button>}
       </div>
       {scene.leads_to.filter((link) => !link.sceneId).map((link, i) => <p key={i} className="text-sm text-muted">Also possible: {link.title}{link.when && ` (${link.when})`}</p>)}
     </section>
@@ -253,7 +256,7 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
 }
 
 // The at-the-table view for an imported campaign.
-export default function ImportedRun({ run, onChange, localPackage = null, openInvites = false, sessionActions }) {
+export default function ImportedRun({ run, onChange, onContinue, localPackage = null, openInvites = false, sessionActions }) {
   const [fetched, setPkg] = useState(null)
   const pkg = localPackage ?? fetched
   const [error, setError] = useState('')
@@ -314,6 +317,7 @@ export default function ImportedRun({ run, onChange, localPackage = null, openIn
       map={isWinter ? <WinterMap key={scene.id} initialFloor={scene.floor} /> :
         localPackage && <AdventureMap key={scene.id} campaign={pkg} scene={scene} decisions={run.decisions}
           onNavigate={(sceneId) => change({ sceneId })} />}
+      world={isWorldRun(run) && <WorldMap run={run} onContinue={onContinue} />}
       board={!showOverview && hasBoard && <Board key={boardId} url={boardUrl} title={scene.title} party={run.party}
         fights={scene.encounters.filter(({ roster }) => roster?.length)} npcs={pkg.npcs.filter(({ id }) => scene.npcIds.includes(id))} combat={run.combat}
         saved={savedBoard}
@@ -341,6 +345,7 @@ export default function ImportedRun({ run, onChange, localPackage = null, openIn
         ? <div className="grid gap-4"><Overview pkg={pkg} />{!localPackage && <AskHelper campaignId={pkg.id} sceneId="" run={run} />}
           <div><button className={button} onClick={() => change({ sceneId: scene.id })}>{run.visited.length > 1 ? `Back to ${scene.title}` : `Start at ${scene.title}`}</button></div></div>
         : <Scene pkg={pkg} scene={scene} run={run} onChange={change} local={Boolean(localPackage)} art={art} onTool={setTool}
+          canContinue={worldDestinations(run).length > 0}
           onShowBoard={hasBoard ? () => change({ shown: { sceneId: scene.id, board: true },
             ...(savedBoard && { boards: { ...run.boards, [boardId]: savedBoard } }),
           }) : undefined}

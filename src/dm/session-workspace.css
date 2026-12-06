@@ -71,7 +71,7 @@
   .dm-session-setup { grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr); }
   .dm-launch { grid-column: 1 / -1; }
   .dm-live-columns[data-tool="scene"] .dm-scene-intro[data-illustrated]:has(.dm-read-aloud) { grid-template-columns: minmax(0, .86fr) minmax(0, 1.22fr); }
-  .dm-live-columns:not([data-tool="scene"], [data-tool="party"], [data-tool="map"], [data-tool="combat"][data-active-fight]) { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+  .dm-live-columns:not([data-tool="scene"], [data-tool="party"], [data-tool="map"], [data-tool="world"], [data-tool="combat"][data-active-fight]) { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
   .dm-combat[data-has-board] { grid-template-columns: minmax(0, 1.75fr) minmax(20rem, 1fr); gap: .9rem; }
   .dm-combat-board { position: sticky; top: 10rem; }
 }

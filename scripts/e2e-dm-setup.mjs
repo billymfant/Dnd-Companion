@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { IMPORTED_RUNS_KEY } from '../src/dm/runs.js'
 
 const origin = 'http://127.0.0.1:5198'
 const server = await createServer({
@@ -50,6 +51,7 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0)
   console.log('PASS: campaign recommendations, premade roster, party preservation, session launch and invite shortcut')
   await checkUnillustratedMap(browser)
+  await checkConnectedWorld(browser)
   await checkInvites(browser)
 } finally {
   await browser?.close()
@@ -192,6 +194,61 @@ async function checkUnillustratedMap(browser) {
   }
   await page.context().close()
   console.log('PASS: unillustrated campaign map, hero, NPC and enemy movement, reload, and same-device sharing')
+}
+
+async function checkConnectedWorld(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  await context.route('**/*', (route) => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+  const dm = await context.newPage()
+  const player = await context.newPage()
+  const button = (name) => dm.getByRole('button', { name, exact: true })
+  const scene = (name) => dm.getByRole('heading', { name, exact: true })
+  try {
+    await dm.goto(`${origin}/dm-helper`)
+    await button('World map').click()
+    await button('Set up your party').click()
+    assert.equal(await dm.getByLabel('Campaign', { exact: true }).inputValue(), 'delian-tomb')
+    await button('Choose a premade').click()
+    await button('Add Mira Ironvale to the party').click()
+    await button('Start session').click()
+    await scene('A Rough Road').waitFor()
+    const runUrl = dm.url()
+    const runId = new URL(runUrl).searchParams.get('run')
+    const saved = () => dm.evaluate(({ key, id }) => JSON.parse(localStorage.getItem(key)).find((run) => run.id === id),
+      { key: IMPORTED_RUNS_KEY, id: runId })
+    const { party } = await saved()
+    await button('Notes').click()
+    await dm.getByRole('textbox', { name: 'Session notes' }).fill('Peter returned safely.')
+    await button('Locations').click()
+    await button('Return to Mabbet Farm').click()
+    await button('Show picture on this device').click()
+    await player.goto(`${origin}/table/${runId}`)
+    await player.getByRole('heading', { name: 'Return to Mabbet Farm' }).waitFor()
+    await button('Finish the adventure').click()
+    await button('Continue adventure').click()
+    await button('Start The Scroll Thief').waitFor()
+    await button('Start Dues for the Dead').click()
+    await scene(/The Doomguide.s Offer/).waitFor()
+    assert.equal(dm.url(), runUrl)
+    assert.deepEqual((await saved()).party, party)
+    await player.getByRole('heading', { name: 'The adventure is about to begin' }).waitFor()
+    await button('Show picture on this device').click()
+    await player.getByRole('heading', { name: /The Doomguide.s Offer/ }).waitFor()
+    await dm.reload()
+    await button('World map').click()
+    await dm.getByText('Adventure record', { exact: true }).click()
+    await dm.getByText('Peter returned safely.', { exact: true }).waitFor()
+    assert.equal(await dm.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await button('Locations').click()
+    await button('Report to the Doomguide').click()
+    await button('Finish the adventure').click()
+    await button('Continue adventure').click()
+    await button('Start The Scroll Thief').click()
+    await scene('A Job at the Cracked Crown').waitFor()
+    assert.deepEqual((await saved()).worldHistory.map(({ campaignId }) => campaignId), ['delian-tomb', 'dues-for-the-dead'])
+    assert.deepEqual((await saved()).party, party)
+    console.log('PASS: connected adventures preserve the party, history and player screen through reloads')
+  } finally { await context.close() }
 }
 
 async function checkInvites(browser) {

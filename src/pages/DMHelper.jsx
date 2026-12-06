@@ -4,6 +4,7 @@ import DMActionReference from '../components/DMActionReference.jsx'
 import DeleteControl from '../components/DeleteControl.jsx'
 import CampaignLibrary from '../dm/CampaignLibrary.jsx'
 import ImportedRun from '../dm/ImportedRun.jsx'
+import WorldMap from '../dm/WorldMap.jsx'
 import { getCampaign } from '../dm/api.js'
 import SessionWorkspace from '../dm/SessionWorkspace.jsx'
 import Board from '../dm/Board.jsx'
@@ -12,11 +13,12 @@ import PartyPremades from '../dm/PartyPremades.jsx'
 import LiveTableShare from '../dm/LiveTableShare.jsx'
 import { LIBRARY_KEY, partyMemberFromSheet, savedCharacters } from '../dm/party.js'
 import { downloadSessionBackup, makeSessionBackup, MAX_SESSION_BACKUP_BYTES, readSessionBackup } from '../dm/session-backup.js'
-import { IMPORTED_RUNS_KEY, restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../dm/runs.js'
+import { continueWorldAdventure, IMPORTED_RUNS_KEY, restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../dm/runs.js'
 import ForestSceneWorkspace, { ForestSceneMap } from '../components/ForestSceneWorkspace.jsx'
 import { forestSceneArtUrl } from '../components/ForestSceneArt.jsx'
 import { campaign, restoreRuns, startRun, updateRun } from '../data/high-forest.js'
 import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
+import { worldStart } from '../data/connected-world.js'
 import { artSummary, findArt, useCampaignArt } from '../dm/campaign-art.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
@@ -284,6 +286,38 @@ function CampaignRunner({ storageKey, signedIn }) {
     save(runs.map((entry) => entry.id === activeId ? updateRun(entry, changes) : entry))
   }
 
+  function changeImportedRun(changes, pkg) {
+    let current = importedRuns
+    try { current = restoreImportedRuns(localStorage.getItem(IMPORTED_RUNS_KEY)) }
+    catch { /* Keep accepting edits in memory when browser storage is unavailable. */ }
+    const active = current.find(({ id }) => id === importedRun.id)
+    // A previous adventure may still have a polling response or another browser tab open.
+    if (active?.campaignId !== pkg.id) {
+      setImportedRuns(current)
+      return
+    }
+    saveImported(current.map((entry) => entry.id === active.id ? updateImportedRun(entry, changes, pkg) : entry))
+  }
+
+  function continueAdventure(destinationId) {
+    setTransferError('')
+    try {
+      const current = restoreImportedRuns(localStorage.getItem(IMPORTED_RUNS_KEY))
+      const active = current.find(({ id }) => id === importedRun.id)
+      if (active?.campaignId !== importedRun.campaignId || active.archived) {
+        setImportedRuns(current)
+        throw new Error('This session changed in another tab. Open its current adventure to continue.')
+      }
+      const advanced = continueWorldAdventure(active, destinationId)
+      const next = current.map((entry) => entry.id === active.id ? advanced : entry)
+      localStorage.setItem(IMPORTED_RUNS_KEY, JSON.stringify(next))
+      setImportedRuns(next)
+      setSaveError(false)
+    } catch (error) {
+      setTransferError(error.message)
+    }
+  }
+
   async function exportSession() {
     const active = run ?? importedRun
     if (!active || exporting) return
@@ -336,15 +370,22 @@ function CampaignRunner({ storageKey, signedIn }) {
       {transferError && <p role="alert">{transferError}</p>}
       {!run && !importedRun && <>
         <div className="sr-workspace-tabs" role="group" aria-label="Session setup">
-          {[['resume', 'Resume a session'], ['start', 'Start a game'], ['import', 'Import a campaign']].map(([key, label]) =>
+          {[['resume', 'Resume a session'], ['start', 'Start a game'], ['world', 'World map'], ['import', 'Import a campaign']].map(([key, label]) =>
             <button type="button" className="dm-control" key={key} aria-pressed={setup === key} onClick={() => setSetup(key)}>{label}</button>)}
         </div>
         <div hidden={setup !== 'import'}><CampaignLibrary onChange={setImported} /></div>
       </>}
-      {importedRun ? <ImportedRun key={importedRun.id} run={importedRun} openInvites={openInvites} sessionActions={sessionActions}
+      {importedRun ? <ImportedRun key={`${importedRun.id}:${importedRun.campaignId}`} run={importedRun} openInvites={openInvites} sessionActions={sessionActions}
         localPackage={findLocalCampaign(importedRun.campaignId) ?? importedRun.packageSnapshot}
-        onChange={(changes, pkg) => saveImported(importedRuns.map((entry) => entry.id === importedRun.id ? updateImportedRun(entry, changes, pkg) : entry))} />
+        onChange={changeImportedRun} onContinue={continueAdventure} />
       : !run ? <>
+        {setup === 'world' && <WorldMap onSetUp={() => {
+          setCampaignId(worldStart)
+          setAllowMismatch(false)
+          setBuilding(false)
+          setStartError('')
+          setSetup('start')
+        }} />}
         {setup === 'resume' && <section className={panel} aria-labelledby="dm-saved">
           <h2 id="dm-saved" className="text-xl text-gold" ref={savedHeading} tabIndex={-1}>Saved sessions</h2>
           <label className="grid gap-1">

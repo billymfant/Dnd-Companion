@@ -3,14 +3,18 @@
 // kept separate from the campaign breakdown, so re-importing never loses it.
 import { restoreCombat } from './combat.js'
 import { restorePartyConditions, updatePartyState } from './party.js'
+import { worldDestinations, worldHistory } from '../data/connected-world.js'
 
 export const IMPORTED_RUNS_KEY = 'dm-helper:imported-runs:v1'
 
 export function startImportedRun(pkg, party) {
+  return { id: crypto.randomUUID(), ...startAdventure(pkg, party) }
+}
+
+function startAdventure(pkg, party) {
   if (!party.length) throw new Error('Add a character before starting.')
   if (!pkg.scenes.length) throw new Error('This campaign has no scenes.')
   return {
-    id: crypto.randomUUID(),
     campaignId: pkg.id,
     campaignTitle: pkg.title,
     sceneId: pkg.scenes[0].id,
@@ -22,6 +26,20 @@ export function startImportedRun(pkg, party) {
     found: {},
     decisions: {},
     siege: { minutes: 0, ultimatum: null, hostage: null },
+  }
+}
+
+export function continueWorldAdventure(run, campaignId) {
+  const destination = worldDestinations(run).find(({ id }) => id === campaignId)
+  if (!destination) throw new Error('That route is unavailable from this adventure.')
+  if (run.combat) throw new Error('End the current fight before continuing.')
+  if (!run.finished) throw new Error('Finish this adventure before continuing.')
+
+  // Both player link types and claimed sheets use the session or room ID.
+  const { id, roomId, archived, party, worldHistory: _history, ...previous } = run
+  return {
+    id, roomId, archived, ...startAdventure(destination.campaign, party),
+    worldHistory: [...worldHistory(run), previous],
   }
 }
 

@@ -1,0 +1,43 @@
+.dm-world-map {
+  display: grid;
+  gap: 1.15rem;
+}
+.dm-world-map h2 { font-size: 1.65rem; color: var(--color-gold); }
+.dm-world-route {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+}
+.dm-world-destinations { display: grid; gap: .75rem; min-width: 0; }
+.dm-world-stop {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: .55rem;
+  background: var(--color-panel);
+}
+.dm-world-stop[aria-current] { border-color: var(--color-gold); }
+.dm-world-stop img { width: 100%; aspect-ratio: 3; object-fit: cover; }
+.dm-world-stop-body { display: grid; gap: .45rem; padding: 1rem; }
+.dm-world-stop h3 { font-size: 1.25rem; }
+.dm-world-stop button { justify-self: start; }
+.dm-world-stop details p { margin-top: .35rem; }
+.dm-world-road {
+  display: grid;
+  gap: .35rem;
+  align-self: center;
+  padding: .65rem;
+  text-align: center;
+}
+.dm-world-road span {
+  justify-self: center;
+  color: var(--color-gold);
+  font-size: 1.6rem;
+  line-height: 1;
+  pointer-events: none;
+  transform: rotate(90deg);
+}
+.dm-world-road p { color: var(--color-muted); font-size: .9rem; }
+@media (min-width: 760px) {
+  .dm-world-route { grid-template-columns: minmax(0, 1fr) minmax(9rem, 11rem) minmax(0, 1.25fr); }
+  .dm-world-road span { transform: none; }
+}

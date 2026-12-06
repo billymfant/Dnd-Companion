@@ -4,8 +4,50 @@ import { fileURLToPath } from 'node:url'
 import { listArt } from './build-art-manifest.mjs'
 import { findArt, findPortrait } from '../src/dm/campaign-art.js'
 import { localCampaigns } from '../src/data/local-campaigns.js'
-import { restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../src/dm/runs.js'
+import { continueWorldAdventure, restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
+import { worldDestinations } from '../src/data/connected-world.js'
+
+test('the connected world starts at Mabbet Farm and opens both Phlan leads after the ending', () => {
+  const delian = localCampaigns.find(({ id }) => id === 'delian-tomb')
+  const hero = { id: 'hero', name: 'Sera', level: 2, hp: 6, maxHp: 14, ac: 15, sheet: { inventory: ['Edict Blade'] } }
+  const run = { ...startImportedRun(delian, [hero]), roomId: 'original-room' }
+  assert.deepEqual(worldDestinations(run).map(({ id }) => id), ['dues-for-the-dead', 'the-scroll-thief'])
+  assert.throws(() => continueWorldAdventure(run, 'dues-for-the-dead'), /finish/i)
+  const finished = updateImportedRun(run, {
+    sceneId: 'home', finished: true, notes: 'Peter made it home.', decisions: { 'delian-oath': true },
+    found: { home: ['rewards:0'] }, npcNotes: { peter: 'Promises to write.' }, boards: { prayer: { tokens: [] } },
+  }, delian)
+  assert.throws(() => continueWorldAdventure({ ...finished, combat: {} }, 'dues-for-the-dead'), /fight/i)
+  assert.throws(() => continueWorldAdventure(finished, 'death-house'), /route/i)
+
+  const next = continueWorldAdventure(finished, 'the-scroll-thief')
+  assert.equal(next.id, run.id)
+  assert.equal(next.roomId, run.roomId)
+  assert.deepEqual(next.party, [hero])
+  assert.equal(next.sceneId, 'cracked-crown')
+  assert.deepEqual(next.visited, ['cracked-crown'])
+  assert.equal(next.finished, false)
+  assert.equal(next.notes, '')
+  assert.deepEqual(next.decisions, {})
+  assert.deepEqual(next.boards ?? {}, {})
+  assert.equal(next.worldHistory[0].notes, 'Peter made it home.')
+  assert.deepEqual(next.worldHistory[0].decisions, { 'delian-oath': true })
+  assert.deepEqual(next.worldHistory[0].found, { home: ['rewards:0'] })
+  assert.deepEqual(next.worldHistory[0].npcNotes, { peter: 'Promises to write.' })
+  assert.deepEqual(next.worldHistory[0].boards, { prayer: { tokens: [] } })
+
+  const restored = restoreImportedRuns(JSON.stringify([next]))[0]
+  assert.deepEqual(restored.worldHistory, next.worldHistory)
+  assert.deepEqual(readSessionBackup(JSON.stringify(makeSessionBackup(next))).run.worldHistory, next.worldHistory)
+  const dues = continueWorldAdventure({ ...restored, finished: true }, 'dues-for-the-dead')
+  assert.equal(dues.id, run.id)
+  assert.equal(dues.roomId, run.roomId)
+  assert.deepEqual(dues.worldHistory.map(({ campaignId }) => campaignId), ['delian-tomb', 'the-scroll-thief'])
+  assert.deepEqual(worldDestinations(dues), [])
+  assert.throws(() => continueWorldAdventure({ ...dues, finished: true }, 'the-scroll-thief'), /route/i)
+  assert.deepEqual(worldDestinations(startImportedRun(localCampaigns.find(({ id }) => id === 'dues-for-the-dead'), [hero])), [])
+})
 
 test('each local campaign can start, navigate and restore', () => {
   assert.deepEqual(localCampaigns.map(({ id }) => id), [

@@ -9,7 +9,7 @@ import { updatePartyState } from './party.js'
 import './session-workspace.css'
 
 export default function SessionWorkspace({
-  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, board, people, siege, children, campaignId, sharing, sessionActions,
+  runId, roomId, onRoom, onRoomLink, title, sceneTitle, tool, onTool, party, onHeroUpdate, onPartySync, combat, onCombat, notes, onNotes, locations, map, world, board, people, siege, children, campaignId, sharing, sessionActions,
 }) {
   const id = useId()
   const heading = useRef(null)
@@ -50,13 +50,14 @@ export default function SessionWorkspace({
   }, [id, tool, sceneTitle])
   const tools = [
     ['scene', 'Scene'], ['locations', 'Locations'], ...(map || (combat && board) ? [['map', 'Map']] : []),
+    ...(world ? [['world', 'World map']] : []),
     ...(siege ? [['siege', 'Siege']] : []),
     ...(people ? [['people', 'People']] : []),
     ['party', 'Party'],
     ['combat', `${board ? 'Board & combat' : 'Combat'}${combat ? ` · R${combat.round}` : ''}`], ['dice', 'Dice'], ['rules', 'Rules'], ['notes', 'Notes'],
   ]
   const otherPanels = {
-    locations,
+    locations, world,
     map: combat && board ? <div className="grid gap-3"><h3 className="text-lg text-gold">Live battle board</h3>{board}
       {map && <details><summary className="dm-control cursor-pointer">Adventure map and routes</summary>{map}</details>}
       <button type="button" className="dm-control justify-self-start" onClick={() => onTool('combat')}>Open combat tracker</button>
@@ -105,7 +106,7 @@ export default function SessionWorkspace({
       {sharing && cloneElement(sharing, { roomView: shared.link === 'live' ? shared.room?.view : null, preferBoard: Boolean(combat && ['map', 'combat'].includes(tool)) })}
     </div>
     <div className="dm-live-columns" data-tool={tool} data-active-fight={combat ? '' : undefined}>
-      <div id={`${id}-scene`} className="dm-live-scene" hidden={['party', 'map', 'combat'].includes(tool) && (tool !== 'combat' || Boolean(combat))}>{children}</div>
+      <div id={`${id}-scene`} className="dm-live-scene" hidden={['party', 'map', 'world', 'combat'].includes(tool) && (tool !== 'combat' || Boolean(combat))}>{children}</div>
       <aside className="dm-live-tools" aria-label="Open session tool" hidden={tool === 'scene'}>
         <button type="button" className="dm-control dm-back-scene" onClick={() => onTool('scene')}>← Back to scene</button>
         {tools.filter(([key]) => key !== 'scene' && key !== 'dice').map(([key]) =>
