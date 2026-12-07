@@ -9,15 +9,13 @@ import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.j
 import { fitsParty, isWorldRun, worldDestinations, worldStops } from '../src/data/connected-world.js'
 
 test('every built-in adventure is a place in the world and the party travels freely once one is finished', () => {
-  // The owner's own Faliro story is the one built-in adventure that is not on the painted map.
-  assert.deepEqual(worldStops.map(({ id }) => id).sort(), localCampaigns.map(({ id }) => id).filter((id) => id !== 'legends-of-faleroun').sort())
-  assert.equal(isWorldRun({ campaignId: 'legends-of-faleroun' }), false)
-  assert.equal(worldStops[0].id, 'delian-tomb')
+  assert.deepEqual(worldStops.map(({ id }) => id).sort(), localCampaigns.map(({ id }) => id).sort())
+  assert.equal(worldStops[0].id, 'legends-of-faleroun')
   for (const { spot: [x, y], place, lead } of worldStops) assert.ok(x > 0 && x < 1200 && y > 0 && y < 805 && place && lead)
   const delian = localCampaigns.find(({ id }) => id === 'delian-tomb')
   const hero = { id: 'hero', name: 'Sera', level: 2, hp: 6, maxHp: 14, ac: 15, sheet: { inventory: ['Edict Blade'] } }
   const run = { ...startImportedRun(delian, [hero]), roomId: 'original-room' }
-  assert.equal(worldDestinations(run).length, worldStops.length - 1)
+  assert.equal(worldDestinations(run).length, worldStops.length - 2)
   assert.ok(!worldDestinations(run).some(({ id }) => id === 'delian-tomb'))
   assert.equal(fitsParty(worldStops.find(({ id }) => id === 'dues-for-the-dead'), run.party), true)
   assert.equal(fitsParty(worldStops.find(({ id }) => id === 'tyranny-in-phlan'), run.party), false)
@@ -55,9 +53,28 @@ test('every built-in adventure is a place in the world and the party travels fre
   assert.equal(dues.id, run.id)
   assert.equal(dues.roomId, run.roomId)
   assert.deepEqual(dues.worldHistory.map(({ campaignId }) => campaignId), ['delian-tomb', 'the-scroll-thief'])
-  assert.equal(worldDestinations(dues).length, worldStops.length - 3)
+  assert.equal(worldDestinations(dues).length, worldStops.length - 4)
   assert.throws(() => continueWorldAdventure({ ...dues, finished: true }, 'the-scroll-thief'), /route/i)
-  assert.equal(worldDestinations(startImportedRun(localCampaigns.find(({ id }) => id === 'dues-for-the-dead'), [hero])).length, worldStops.length - 1)
+  assert.equal(worldDestinations(startImportedRun(localCampaigns.find(({ id }) => id === 'dues-for-the-dead'), [hero])).length, worldStops.length - 2)
+})
+
+test('Faleroun opens the world campaign and teleports the same party to the Delian Tomb', () => {
+  const { campaign } = worldStops[0]
+  const hero = { id: 'hero', name: 'Sera', level: 1, hp: 6, maxHp: 10 }
+  const opening = { ...startImportedRun(campaign, [hero]), roomId: 'faleroun-room' }
+  assert.equal(opening.sceneId, 'panagitsa')
+  assert.equal(isWorldRun(opening), true)
+  assert.throws(() => continueWorldAdventure(opening, 'delian-tomb'), /finish/i)
+  const finished = updateImportedRun(opening, { sceneId: 'perasma', finished: true }, campaign)
+  assert.deepEqual(worldDestinations(finished).map(({ id }) => id), ['delian-tomb'])
+  const next = continueWorldAdventure(finished, 'delian-tomb')
+  assert.equal(next.sceneId, 'road')
+  assert.equal(next.id, opening.id)
+  assert.equal(next.roomId, opening.roomId)
+  assert.deepEqual(next.party, [hero])
+  assert.equal(next.worldHistory[0].sceneId, 'perasma')
+  assert.ok(worldDestinations(next).some(({ id }) => id === 'the-scroll-thief'))
+  assert.ok(!worldDestinations(next).some(({ id }) => id === campaign.id))
 })
 
 test('each local campaign can start, navigate and restore', () => {

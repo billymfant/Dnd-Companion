@@ -1,7 +1,7 @@
 .dm-workspace { width: min(100% - 2rem, 92rem); margin-inline: auto; padding-block: 1.5rem 3rem; }
 .dm-session-setup { display: grid; gap: 1rem; }
 .dm-session-setup > section { align-content: start; border-color: var(--color-line); }
-.dm-campaign-cover { display: block; width: 100%; aspect-ratio: 2.45; object-fit: cover; border-radius: .45rem; }
+.dm-campaign-cover { display: block; width: auto; height: auto; max-width: 100%; max-height: 22rem; object-fit: contain; border-radius: .45rem; }
 .dm-launch { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; border-top: 1px solid var(--color-line); padding-top: .8rem; }
 .dm-control { min-height: 44px; padding: .5rem .85rem; border: 1px solid var(--color-line); border-radius: .4rem; overflow-wrap: anywhere; }
 .dm-control:hover, .dm-control[aria-pressed="true"] { border-color: var(--color-gold); }

@@ -23,11 +23,11 @@
   .dm-board-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
   .dm-board-size { display: inline-flex; gap: .4rem; }
   .dm-board-key { display: flex; flex-wrap: wrap; gap: .35rem 1rem; font-size: .9rem; }
-  .dm-scene-art { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .25rem; background: var(--color-panel-2); }
+  .dm-scene-art { display: block; width: 100%; height: auto; max-height: 72dvh; object-fit: contain; border-radius: .25rem; }
 
-  .dm-npc-portrait { width: 4.5rem; aspect-ratio: 1; object-fit: cover; border-radius: .35rem; border: 1px solid var(--color-panel-2); background: var(--color-panel-2); flex: none; }
+  .dm-npc-portrait { width: 4.5rem; aspect-ratio: 1; object-fit: contain; border-radius: .35rem; border: 1px solid var(--color-panel-2); background: var(--color-panel-2); flex: none; }
   .player-person { justify-items: center; text-align: center; align-content: center; min-height: 90dvh; }
-  .player-person .dm-npc-portrait { width: min(60dvh, 80vw); }
+  .player-person .dm-npc-portrait { width: auto; height: auto; max-width: 80vw; max-height: 65dvh; aspect-ratio: auto; }
 
   /* The players' screen: one link for the whole night, shown on a TV or second monitor. */
   .player-table { max-width: 110rem; margin-inline: auto; padding: clamp(.75rem, 2vw, 1.5rem); display: grid; gap: 1rem; }

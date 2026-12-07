@@ -125,7 +125,10 @@ function CampaignRunner({ storageKey, signedIn }) {
   const [importedRuns, setImportedRuns] = useState(() => {
     try { return restoreImportedRuns(localStorage.getItem(IMPORTED_RUNS_KEY)) } catch { return [] }
   })
-  const [setup, setSetup] = useState(() => runs.length || importedRuns.length ? 'resume' : 'start')
+  const [setup, setSetup] = useState(() => {
+    if (params.get('map') === 'faleroun') return 'world'
+    return runs.length || importedRuns.length ? 'resume' : 'start'
+  })
   const run = runs.find((entry) => entry.id === activeId)
   const importedRun = importedRuns.find((entry) => entry.id === activeId)
   const scene = campaign.scenes.find(({ id }) => id === run?.sceneId)
@@ -378,7 +381,7 @@ function CampaignRunner({ storageKey, signedIn }) {
         localPackage={findLocalCampaign(importedRun.campaignId) ?? importedRun.packageSnapshot}
         onChange={changeImportedRun} onContinue={continueAdventure} />
       : !run ? <>
-        {setup === 'world' && <WorldMap onSetUp={(id) => {
+        {setup === 'world' && <WorldMap previewFaleroun={params.get('map') === 'faleroun'} onSetUp={(id) => {
           setCampaignId(id)
           setAllowMismatch(false)
           setBuilding(false)

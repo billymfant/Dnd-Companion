@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { fitsParty, worldDestinations, worldHistory, worldStart, worldStops } from '../data/connected-world.js'
+import { fitsParty, portalDestination, worldDestinations, worldHistory, worldStart, worldStops } from '../data/connected-world.js'
 import { findArt, useCampaignArt } from './campaign-art.js'
+import FalerounMap from './FalerounMap.jsx'
 import painting from '../assets/world/realm.webp'
 import './world-map.css'
 
 // The painted map's own units; every stop's `spot` is given in them.
 const WIDTH = 1200
 const HEIGHT = 805
-const stopById = (id) => worldStops.find((stop) => stop.id === id)
+const realmStops = worldStops.filter(({ id }) => id !== worldStart)
+const stopById = (id) => realmStops.find((stop) => stop.id === id)
 const shortName = ({ place }) => place.split(',')[0]
 const levels = ({ campaign }) => campaign.level_min === campaign.level_max
   ? `Level ${campaign.level_min}` : `Levels ${campaign.level_min}–${campaign.level_max}`
@@ -20,7 +22,12 @@ function way([fromX, fromY], [toX, toY], [left, top] = [0, 0]) {
   return `M${fromX - left},${fromY - top} Q${midX - left},${midY - top} ${toX - left},${toY - top}`
 }
 
-export default function WorldMap({ run, onSetUp, onContinue }) {
+export default function WorldMap(props) {
+  if (props.previewFaleroun || props.run?.campaignId === worldStart) return <FalerounMap {...props} />
+  return <RealmMap {...props} />
+}
+
+function RealmMap({ run, onSetUp, onContinue }) {
   const art = useCampaignArt()
   const [selected, setSelected] = useState(null)
   const motion = useRef(null)
@@ -32,7 +39,8 @@ export default function WorldMap({ run, onSetUp, onContinue }) {
   const here = stopById(run?.campaignId)
   const journey = [...history.map(({ campaignId }) => stopById(campaignId)), here].filter(Boolean)
   const cameFrom = journey.at(-2)
-  const chosen = stopById(selected) ?? here ?? stopById(worldStart)
+  const stops = run ? realmStops : worldStops
+  const chosen = stops.find(({ id }) => id === selected) ?? here ?? stopById(portalDestination)
   const heading = canTravel && destinations.includes(chosen)
 
   // On narrow screens the map scrolls sideways: keep the chosen place in view.
@@ -65,7 +73,7 @@ export default function WorldMap({ run, onSetUp, onContinue }) {
   function stopState(stop) {
     if (stop === here) return run.finished ? ['current', 'completed, the party is here'] : ['current', 'the party is here']
     if (complete.has(stop.id)) return ['done', 'completed']
-    if (!run) return ['open', 'start here']
+    if (!run) return ['open', 'available campaign']
     if (canTravel) return fitsParty(stop, run.party) ? ['fit', 'open lead'] : ['open', 'open lead, outside the party’s levels']
     return ['ahead', 'not reached yet']
   }
@@ -105,7 +113,7 @@ export default function WorldMap({ run, onSetUp, onContinue }) {
   }
 
   // The same places as a plain list, grouped by what the party can do with them.
-  const groups = !run ? [['All adventures', worldStops]] : [
+  const groups = !run ? [['Available campaigns', stops]] : [
     ['Fits your party', destinations.filter((stop) => fitsParty(stop, run.party))],
     ['Other adventures', destinations.filter((stop) => !fitsParty(stop, run.party))],
     ['Played', journey],
@@ -114,10 +122,9 @@ export default function WorldMap({ run, onSetUp, onContinue }) {
   return <section className="dm-world-map" aria-labelledby="dm-world-heading">
     <header>
       <h2 id="dm-world-heading">World map</h2>
-      {!run && <p>Every adventure is a place in this world. Pick where your party begins; it can travel on from there.</p>}
-      {run && (run.combat ? <p>End the current fight before travelling.</p> : !run.finished ?
+      {!run ? <p>Choose a campaign to set up your party.</p> : run.combat ? <p>End the current fight before travelling.</p> : !run.finished ?
         <p>Finish your current adventure to travel on.</p> : destinations.length ?
-          <p>Choose where the party goes next. Your party and player links carry over.</p> : <p role="status">Every adventure in this world is complete.</p>)}
+          <p>Choose where the party goes next. Your party and player links carry over.</p> : <p role="status">Every adventure in this world is complete.</p>}
     </header>
     <div className="dm-world-scroll" ref={scroll}>
       <div className="dm-world-chart" role="group" aria-label="Places on the map">
@@ -134,7 +141,7 @@ export default function WorldMap({ run, onSetUp, onContinue }) {
             <path d="M0,-20 v-28 l20,7 l-20,7" />
           </g>}
         </svg>
-        {worldStops.map((stop) => {
+        {stops.map((stop) => {
           const [state, label] = stopState(stop)
           const [x, y] = stop.spot
           return <button type="button" className="dm-world-spot" key={stop.id} data-state={state} data-label={stop.label}

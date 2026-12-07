@@ -11,7 +11,7 @@ import Board from './Board.jsx'
 import People from './People.jsx'
 import { combatBoardFight, setUpFight } from './board.js'
 import { findArt, useCampaignArt } from './campaign-art.js'
-import { isWorldRun, worldDestinations } from '../data/connected-world.js'
+import { isWorldRun, portalDestination, worldDestinations, worldHistory, worldStart } from '../data/connected-world.js'
 import WorldMap from './WorldMap.jsx'
 
 const button = 'rounded border border-gold px-3 py-2 text-gold hover:bg-gold-soft disabled:opacity-50'
@@ -248,7 +248,9 @@ function Scene({ pkg, scene, run, onChange, onStartCombat, onSiege, local, art, 
           <button className={button} onClick={() => onChange({ sceneId: nextInBook.id })}>Next in the book: {nextInBook.title}</button>}
         {(scene.ending || !nextInBook) &&
           (run.finished ? <p role="status">Adventure complete</p> : <button className={button} onClick={() => onChange({ finished: true })}>Finish the adventure</button>)}
-        {run.finished && canContinue && <button type="button" className={button} onClick={() => onTool('world')}>Continue adventure</button>}
+        {run.finished && canContinue && <button type="button" className={button} onClick={() => onTool('world')}>
+          {pkg.id === worldStart ? 'Open the portal on the world map' : 'Continue adventure'}
+        </button>}
       </div>
       {scene.leads_to.filter((link) => !link.sceneId).map((link, i) => <p key={i} className="text-sm text-muted">Also possible: {link.title}{link.when && ` (${link.when})`}</p>)}
     </section>
@@ -261,7 +263,13 @@ export default function ImportedRun({ run, onChange, onContinue, localPackage = 
   const pkg = localPackage ?? fetched
   const [error, setError] = useState('')
   const [showOverview, setShowOverview] = useState(!localPackage && run.visited.length <= 1 && !run.notes)
-  const [tool, setTool] = useState(openInvites ? 'party' : 'scene')
+  const [tool, setTool] = useState(() => {
+    if (openInvites) return 'party'
+    const openingFaleroun = run.campaignId === worldStart && run.visited.length === 1 && !run.finished
+    const crossingIntoRealm = run.campaignId === portalDestination && run.visited.length === 1
+      && worldHistory(run).at(-1)?.campaignId === worldStart
+    return openingFaleroun || crossingIntoRealm ? 'world' : 'scene'
+  })
   const [roomLink, setRoomLink] = useState('none')
   const isWinter = localPackage?.id === 'winters-crest'
   const artwork = useCampaignArt()
@@ -279,7 +287,14 @@ export default function ImportedRun({ run, onChange, onContinue, localPackage = 
   if (error) return <p role="alert">⚠ {error} Your session notes are safe: {run.notes || '(none yet)'}</p>
   if (!pkg) return <p role="status">Opening {run.campaignTitle}…</p>
 
-  const scene = pkg.scenes.find((s) => s.id === run.sceneId) || pkg.scenes[0]
+  const savedScene = pkg.scenes.find((s) => s.id === run.sceneId) || pkg.scenes[0]
+  const arrivedThroughPortal = pkg.id === portalDestination && savedScene.id === 'road'
+    && worldHistory(run).at(-1)?.campaignId === worldStart
+  const scene = arrivedThroughPortal ? {
+    ...savedScene,
+    read_aloud: 'The glare from the portal fades into an orange sky. A caravan rattles past you through the mud. Its driver points towards a walled farmstead in the valley. “Come on! Gates close when the storm hits!”',
+    dm_notes: 'Thiago meets the characters here as they emerge from Faleroun. Anyone proficient in Nature or Survival can read the approaching storm. Thiago talks everyone through the gates and leads them to the largest house.',
+  } : savedScene
   const art = findArt(artwork, pkg.id, scene.id)
   const boardUrl = art.board?.url ?? (isWinter && scene.floor ? `/campaign-maps/winters-crest/${scene.floor}.jpg` : undefined)
   const fallbackBoardId = `battle-${scene.id}`

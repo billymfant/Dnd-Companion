@@ -21,6 +21,24 @@
 }
 .dm-world-chart { position: relative; min-width: 56rem; overflow: hidden; }
 .dm-world-chart svg { display: block; width: 100%; height: auto; }
+.dm-faleroun-chart { position: relative; }
+.dm-faleroun-chart > img { display: block; width: 100%; height: auto; }
+.dm-faleroun-layout { display: grid; align-items: start; gap: .85rem; min-width: 0; }
+@media (min-width: 850px) {
+  .dm-faleroun-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+    max-width: 64rem;
+  }
+}
+.dm-faleroun-heading, .dm-faleroun-portal { display: grid; gap: .35rem; }
+.dm-faleroun-portal {
+  justify-items: start;
+  padding: .8rem 1rem;
+  border: 1px solid var(--color-gold);
+  border-radius: .55rem;
+  background: var(--color-panel);
+}
+.dm-faleroun-chart .dm-world-label { max-width: 9.5rem; white-space: normal; text-align: center; }
 .dm-world-bed { fill: none; stroke: var(--color-ink); stroke-width: 10; stroke-linecap: round; opacity: .55; }
 .dm-world-path {
   fill: none;
@@ -100,7 +118,7 @@
   background: var(--color-panel);
 }
 .dm-world-stop[aria-current] { border-color: var(--color-gold); }
-.dm-world-stop img { width: 100%; aspect-ratio: 3; object-fit: cover; }
+.dm-world-stop img { display: block; width: auto; height: auto; max-width: 100%; max-height: 22rem; margin-inline: auto; object-fit: contain; }
 .dm-world-stop-body { display: grid; gap: .45rem; padding: 1rem; }
 .dm-world-stop h3 { font-size: 1.25rem; }
 .dm-world-stop button { justify-self: start; }

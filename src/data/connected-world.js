@@ -1,13 +1,16 @@
 import { localCampaigns } from './local-campaigns.js'
 
-export const worldStart = 'delian-tomb'
+export const worldStart = 'legends-of-faleroun'
+export const portalDestination = 'delian-tomb'
 
 // Every built-in adventure is a place on the painted world map (src/assets/world/realm.webp).
 // `spot` is the place on the painting in its own units (1200 x 805); `label` is the side of the
 // marker its name sits on. Without a `lead`, the card shows the adventure's overview.
 const places = {
+  [worldStart]: { place: 'Faleroun', spot: [230, 540], imageScene: 'panagitsa',
+    lead: 'Chapter One begins at Panagitsa with the search for Sullivan. The crossing at Flisvos opens a portal to the road to Mabbet Farm.' },
   'delian-tomb': { place: 'Mabbet Farm', spot: [368, 283], imageScene: 'home',
-    lead: 'A storm sends the caravan to Mabbet Farm, where Peter’s disappearance gives the party its first quest.' },
+    lead: 'A storm sends the caravan to Mabbet Farm, where Peter’s disappearance sets the Delian Tomb adventure in motion.' },
   'dues-for-the-dead': { place: 'Valhingen Cemetery, Phlan', spot: [1015, 285], imageScene: 'briefing',
     lead: 'The clergy of Kelemvor need someone to investigate disturbances beneath the cemetery.' },
   'the-scroll-thief': { place: 'Scholar’s Square, Phlan', spot: [868, 288], label: 'left', imageScene: 'cracked-crown',
@@ -44,11 +47,12 @@ export function isWorldRun(run) {
   return isStop(run?.campaignId)
 }
 
-// The party may travel to any adventure it has not played yet.
+// The opening chapter has one exit. From the Delian Tomb onward, the party can choose any unplayed lead.
 export function worldDestinations(run) {
   if (!isWorldRun(run)) return []
+  if (run.campaignId === worldStart) return worldStops.filter(({ id }) => id === portalDestination)
   const completed = new Set(worldHistory(run).map(({ campaignId }) => campaignId))
-  return worldStops.filter(({ id }) => id !== run.campaignId && !completed.has(id))
+  return worldStops.filter(({ id }) => id !== worldStart && id !== run.campaignId && !completed.has(id))
 }
 
 // Whether every hero is inside the adventure's recommended levels.
