@@ -1,0 +1,24 @@
+﻿.constellation { display: grid; gap: 1.25rem; }
+.constellation h2 { font: 1.4rem var(--font-display); color: var(--color-gold); }
+.constellation h3 { font-weight: 650; }
+.constellation-steps, .constellation-paths, .constellation-levels {
+  display: grid;
+  gap: .55rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.constellation-steps button, .constellation-paths button {
+  display: grid;
+  gap: .15rem;
+  justify-items: start;
+  align-content: start;
+  text-align: left;
+}
+.constellation-steps span, .constellation-paths span { font-size: .9rem; }
+.constellation button[aria-pressed="true"] { border-color: var(--color-gold); background: var(--color-gold-soft); }
+.constellation-details, .constellation-branches { display: grid; gap: .75rem; }
+.constellation-details { padding: 1rem; border: 1px solid var(--color-line); border-radius: .45rem; }
+.constellation-details > .sr-button { justify-self: start; }
+.constellation-levels { grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); }
+.constellation-levels button { padding-inline: .35rem; }
+.constellation-levels button[aria-current] { outline: 1px solid var(--color-gold); outline-offset: 2px; }
+.constellation-levels button span { color: var(--color-gold); }
