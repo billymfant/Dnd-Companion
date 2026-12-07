@@ -6,20 +6,31 @@ import { findArt, findPortrait } from '../src/dm/campaign-art.js'
 import { localCampaigns } from '../src/data/local-campaigns.js'
 import { continueWorldAdventure, restoreImportedRuns, setArchived, splitArchived, startImportedRun, updateImportedRun } from '../src/dm/runs.js'
 import { makeSessionBackup, readSessionBackup } from '../src/dm/session-backup.js'
-import { worldDestinations } from '../src/data/connected-world.js'
+import { fitsParty, isWorldRun, worldDestinations, worldStops } from '../src/data/connected-world.js'
 
-test('the connected world starts at Mabbet Farm and opens both Phlan leads after the ending', () => {
+test('every built-in adventure is a place in the world and the party travels freely once one is finished', () => {
+  // The owner's own Faliro story is the one built-in adventure that is not on the painted map.
+  assert.deepEqual(worldStops.map(({ id }) => id).sort(), localCampaigns.map(({ id }) => id).filter((id) => id !== 'legends-of-faleroun').sort())
+  assert.equal(isWorldRun({ campaignId: 'legends-of-faleroun' }), false)
+  assert.equal(worldStops[0].id, 'delian-tomb')
+  for (const { spot: [x, y], place, lead } of worldStops) assert.ok(x > 0 && x < 1200 && y > 0 && y < 805 && place && lead)
   const delian = localCampaigns.find(({ id }) => id === 'delian-tomb')
   const hero = { id: 'hero', name: 'Sera', level: 2, hp: 6, maxHp: 14, ac: 15, sheet: { inventory: ['Edict Blade'] } }
   const run = { ...startImportedRun(delian, [hero]), roomId: 'original-room' }
-  assert.deepEqual(worldDestinations(run).map(({ id }) => id), ['dues-for-the-dead', 'the-scroll-thief'])
+  assert.equal(worldDestinations(run).length, worldStops.length - 1)
+  assert.ok(!worldDestinations(run).some(({ id }) => id === 'delian-tomb'))
+  assert.equal(fitsParty(worldStops.find(({ id }) => id === 'dues-for-the-dead'), run.party), true)
+  assert.equal(fitsParty(worldStops.find(({ id }) => id === 'tyranny-in-phlan'), run.party), false)
+  assert.equal(isWorldRun({ campaignId: 'an-imported-pdf' }), false)
+  assert.deepEqual(worldDestinations({ campaignId: 'an-imported-pdf' }), [])
   assert.throws(() => continueWorldAdventure(run, 'dues-for-the-dead'), /finish/i)
   const finished = updateImportedRun(run, {
     sceneId: 'home', finished: true, notes: 'Peter made it home.', decisions: { 'delian-oath': true },
     found: { home: ['rewards:0'] }, npcNotes: { peter: 'Promises to write.' }, boards: { prayer: { tokens: [] } },
   }, delian)
   assert.throws(() => continueWorldAdventure({ ...finished, combat: {} }, 'dues-for-the-dead'), /fight/i)
-  assert.throws(() => continueWorldAdventure(finished, 'death-house'), /route/i)
+  assert.throws(() => continueWorldAdventure(finished, 'delian-tomb'), /route/i)
+  assert.throws(() => continueWorldAdventure(finished, 'an-imported-pdf'), /route/i)
 
   const next = continueWorldAdventure(finished, 'the-scroll-thief')
   assert.equal(next.id, run.id)
@@ -44,9 +55,9 @@ test('the connected world starts at Mabbet Farm and opens both Phlan leads after
   assert.equal(dues.id, run.id)
   assert.equal(dues.roomId, run.roomId)
   assert.deepEqual(dues.worldHistory.map(({ campaignId }) => campaignId), ['delian-tomb', 'the-scroll-thief'])
-  assert.deepEqual(worldDestinations(dues), [])
+  assert.equal(worldDestinations(dues).length, worldStops.length - 3)
   assert.throws(() => continueWorldAdventure({ ...dues, finished: true }, 'the-scroll-thief'), /route/i)
-  assert.deepEqual(worldDestinations(startImportedRun(localCampaigns.find(({ id }) => id === 'dues-for-the-dead'), [hero])), [])
+  assert.equal(worldDestinations(startImportedRun(localCampaigns.find(({ id }) => id === 'dues-for-the-dead'), [hero])).length, worldStops.length - 1)
 })
 
 test('each local campaign can start, navigate and restore', () => {
@@ -55,13 +66,14 @@ test('each local campaign can start, navigate and restore', () => {
     'delian-tomb', 'temple-of-the-dragonknights', 'gribbits-detective-agency', 'talisman-of-the-dark-sorrow',
     'forest-of-forgotten-dragons', 'the-hangover', 'tournament-of-tokens', 'the-scroll-thief',
     'hoard-dragon-queen-encounters', 'winters-splendor', 'crypts-of-kelemvor', 'barber-of-silverymoon', 'tyranny-in-phlan',
+    'legends-of-faleroun',
   ])
   for (const pkg of localCampaigns) {
     const ids = new Set(pkg.scenes.map(({ id }) => id))
     assert.equal(ids.size, pkg.scenes.length, pkg.title)
     assert.deepEqual(pkg.chapters.flatMap(({ sceneIds }) => sceneIds), [...ids])
     for (const scene of pkg.scenes) {
-      assert.ok(scene.read_aloud && scene.dm_notes && scene.page_start > 0, scene.title)
+      assert.ok(scene.read_aloud && scene.dm_notes && (scene.page_start > 0 || pkg.id === 'legends-of-faleroun'), scene.title)
       assert.ok(scene.npcIds.every((id) => pkg.npcs.some((npc) => npc.id === id)))
       assert.ok(scene.leads_to.every(({ sceneId }) => ids.has(sceneId)))
     }

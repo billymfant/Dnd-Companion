@@ -16,13 +16,16 @@ import { wintersSplendor } from './winters-splendor.js'
 import { cryptsOfKelemvor } from './crypts-of-kelemvor.js'
 import { barberOfSilverymoon } from './barber-of-silverymoon.js'
 import { tyrannyInPhlan } from './tyranny-in-phlan.js'
+import { legendsOfFaleroun } from './legends-of-faleroun.js'
 
 // The first five shipped with the app. The rest were converted from the owner's adventure PDFs
 // (kept in the gitignored campaigns/ folder) and are listed from lowest to highest level.
+// The last one is the owner's own story, written in Greek, with no PDF behind it.
 export const localCampaigns = [
   wintersCrest, duesForTheDead, deathHouse, frogIdol, clamIsland,
   delianTomb, templeOfTheDragonknights, gribbitsDetectiveAgency, talismanOfTheDarkSorrow,
   forestOfForgottenDragons, theHangover, tournamentOfTokens, theScrollThief,
   hoardDragonQueenEncounters, wintersSplendor, cryptsOfKelemvor, barberOfSilverymoon, tyrannyInPhlan,
+  legendsOfFaleroun,
 ]
 export const findLocalCampaign = (id) => localCampaigns.find((campaign) => campaign.id === id)

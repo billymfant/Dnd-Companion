@@ -1,14 +1,98 @@
 .dm-world-map {
   display: grid;
   gap: 1.15rem;
+  min-width: 0;
 }
 .dm-world-map h2 { font-size: 1.65rem; color: var(--color-gold); }
-.dm-world-route {
+.dm-world-layout {
   display: grid;
   align-items: start;
   gap: 1rem;
 }
-.dm-world-destinations { display: grid; gap: .75rem; min-width: 0; }
+.dm-world-details { display: grid; gap: .75rem; min-width: 0; }
+
+/* The painted map. On narrow screens it keeps a readable size and scrolls sideways. */
+.dm-world-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: .55rem;
+  background: var(--color-panel);
+}
+.dm-world-chart { position: relative; min-width: 56rem; overflow: hidden; }
+.dm-world-chart svg { display: block; width: 100%; height: auto; }
+.dm-world-bed { fill: none; stroke: var(--color-ink); stroke-width: 10; stroke-linecap: round; opacity: .55; }
+.dm-world-path {
+  fill: none;
+  stroke: var(--color-gold);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+.dm-world-path[data-state='open'] {
+  stroke-dasharray: 12 11;
+  animation: dm-world-march 1.4s linear infinite;
+}
+@keyframes dm-world-march { to { stroke-dashoffset: -23; } }
+.dm-world-party circle { fill: none; stroke: var(--color-gold-bright); stroke-width: 3; }
+.dm-world-party path { fill: var(--color-gold); stroke: var(--color-gold-bright); stroke-width: 3; stroke-linejoin: round; }
+
+/* Places are real buttons laid over the painting: a 2.75rem square whose centre marks the place. */
+.dm-world-spot {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-parchment);
+  font-size: .75rem;
+  line-height: 1.3;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+}
+.dm-world-dot {
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--color-parchment);
+  border-radius: 50%;
+  background: var(--color-panel);
+  color: var(--color-sage);
+  font-size: .7rem;
+  font-weight: 700;
+}
+.dm-world-label {
+  position: absolute;
+  top: calc(50% + .8rem);
+  left: 50%;
+  padding: .05rem .4rem;
+  border: 1px solid var(--color-line);
+  border-radius: .25rem;
+  background: var(--color-panel);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.dm-world-spot[data-label='above'] .dm-world-label { top: auto; bottom: calc(50% + .8rem); }
+.dm-world-spot[data-label='left'] .dm-world-label { top: 50%; left: auto; right: calc(50% + .8rem); transform: translateY(-50%); }
+.dm-world-spot[data-label='right'] .dm-world-label { top: 50%; left: calc(50% + .8rem); transform: translateY(-50%); }
+.dm-world-spot[data-state='ahead'] { color: var(--color-muted); }
+.dm-world-spot[data-state='ahead'] .dm-world-dot { border-color: var(--color-line-strong); border-style: dashed; }
+.dm-world-spot[data-state='done'] .dm-world-dot { border-color: var(--color-sage); }
+.dm-world-spot[data-state='current'] .dm-world-dot { border-color: var(--color-gold-bright); background: var(--color-gold); }
+.dm-world-spot[data-state='fit'] .dm-world-dot {
+  border-color: var(--color-gold);
+  animation: dm-world-beckon 1.6s ease-in-out infinite;
+}
+@keyframes dm-world-beckon { 50% { background: var(--color-gold); } }
+.dm-world-spot:hover, .dm-world-spot:focus-visible, .dm-world-spot[aria-pressed='true'] { z-index: 1; }
+.dm-world-spot:hover .dm-world-label,
+.dm-world-spot[aria-pressed='true'] .dm-world-label { border-color: var(--color-gold); color: var(--color-gold-bright); }
+.dm-world-spot:focus-visible { outline: none; }
+.dm-world-spot:focus-visible .dm-world-label { outline: 2px solid var(--color-gold-bright); outline-offset: 2px; }
+
 .dm-world-stop {
   overflow: hidden;
   border: 1px solid var(--color-line);
@@ -21,23 +105,16 @@
 .dm-world-stop h3 { font-size: 1.25rem; }
 .dm-world-stop button { justify-self: start; }
 .dm-world-stop details p { margin-top: .35rem; }
-.dm-world-road {
-  display: grid;
-  gap: .35rem;
-  align-self: center;
-  padding: .65rem;
-  text-align: center;
+
+.dm-world-index { display: grid; gap: 1rem; min-width: 0; }
+.dm-world-index h3 { margin-bottom: .4rem; color: var(--color-gold); font-size: 1rem; }
+.dm-world-index ul { display: grid; gap: .4rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.dm-world-index button { display: grid; width: 100%; height: 100%; gap: .1rem; text-align: left; }
+.dm-world-index button[aria-pressed='true'] { border-color: var(--color-gold); }
+
+@media (min-width: 1000px) {
+  .dm-world-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 }
-.dm-world-road span {
-  justify-self: center;
-  color: var(--color-gold);
-  font-size: 1.6rem;
-  line-height: 1;
-  pointer-events: none;
-  transform: rotate(90deg);
-}
-.dm-world-road p { color: var(--color-muted); font-size: .9rem; }
-@media (min-width: 760px) {
-  .dm-world-route { grid-template-columns: minmax(0, 1fr) minmax(9rem, 11rem) minmax(0, 1.25fr); }
-  .dm-world-road span { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .dm-world-path[data-state='open'], .dm-world-spot[data-state='fit'] .dm-world-dot { animation: none; }
 }

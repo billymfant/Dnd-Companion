@@ -18,7 +18,6 @@ import ForestSceneWorkspace, { ForestSceneMap } from '../components/ForestSceneW
 import { forestSceneArtUrl } from '../components/ForestSceneArt.jsx'
 import { campaign, restoreRuns, startRun, updateRun } from '../data/high-forest.js'
 import { findLocalCampaign, localCampaigns } from '../data/local-campaigns.js'
-import { worldStart } from '../data/connected-world.js'
 import { artSummary, findArt, useCampaignArt } from '../dm/campaign-art.js'
 import { addEntry, readLibrary, writeLibrary } from './companion-library.js'
 import { useAuth } from '../realm/AuthProvider.jsx'
@@ -379,8 +378,8 @@ function CampaignRunner({ storageKey, signedIn }) {
         localPackage={findLocalCampaign(importedRun.campaignId) ?? importedRun.packageSnapshot}
         onChange={changeImportedRun} onContinue={continueAdventure} />
       : !run ? <>
-        {setup === 'world' && <WorldMap onSetUp={() => {
-          setCampaignId(worldStart)
+        {setup === 'world' && <WorldMap onSetUp={(id) => {
+          setCampaignId(id)
           setAllowMismatch(false)
           setBuilding(false)
           setStartError('')
