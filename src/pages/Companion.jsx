@@ -9,6 +9,7 @@ import { makeWinterPremade, winterPremades } from '../data/winter-party.js'
 import GuidedBuilder from '../realm/GuidedBuilder.jsx'
 import { RealmHeader } from '../realm/components.jsx'
 import ClassConstellation from './ClassConstellation.jsx'
+import { classPath } from '../data/class-paths/index.js'
 import Login from './Login.jsx'
 import CompanionSheetPages, { SheetTracker } from '../components/CompanionSheetPages.jsx'
 import DeleteControl from '../components/DeleteControl.jsx'
@@ -93,6 +94,7 @@ export default function Companion() {
         campaignLink={isSupabaseConfigured && role ? (role === 'dm' ? '/dm' : '/player') : null} />} />
       <Route path="create" element={<BuildCharacter onComplete={saveCharacter} />} />
       <Route path="constellation" element={<ClassConstellation />} />
+      <Route path="constellation/:classKey" element={<ClassConstellation />} />
       <Route path="premades" element={<Premades />} />
       <Route path="premades/:id" element={<PremadePreview onSave={saveCharacter} />} />
       <Route path="premades/:classKey/:background" element={<LegacyPremade />} />
@@ -122,7 +124,7 @@ function Library({ characters, notice, actions, onImport, campaignLink }) {
     <div className="cl-actions">
       <Link className="sr-button" to="create">Create a character</Link>
       <Link className="sr-secondary" to="premades">Choose a premade</Link>
-      <Link className="sr-secondary" to="constellation">Plan a Warlock</Link>
+      <Link className="sr-secondary" to="constellation">Plan a class</Link>
       {isSupabaseConfigured && !isLocalPreview && <Link className="sr-secondary" to="/tables">My tables</Link>}
       <button type="button" className="sr-secondary" onClick={() => fileInput.current?.click()}>Import from a file</button>
       <input ref={fileInput} className="cl-file" type="file" accept="application/json,.json" tabIndex={-1}
@@ -303,6 +305,7 @@ export function CharacterSheet({ sheet, back, backLabel, children, tracker, foot
   const constellation = new URLSearchParams({ current: String(sheet.level ?? 1) })
   const subclass = sheet.build?.subclassKey || identity.subclass
   if (subclass) constellation.set('subclass', subclass)
+  const planned = classPath(identity.classKey)
   const Root = landmark ? 'main' : 'div'
   return <Root className="sr-main space-y-4 companion-print-sheet">
     <Link className="sr-text-button companion-screen-only" to={back}>← {backLabel}</Link>
@@ -310,7 +313,7 @@ export function CharacterSheet({ sheet, back, backLabel, children, tracker, foot
       <h1 className="text-3xl text-gold companion-screen-only">{identity.name}</h1>}
     <div className="cl-actions companion-screen-only">
       {children}
-      {identity.classKey === 'warlock' && <Link className="sr-secondary" to={`/companion/constellation?${constellation}`}>Plan Warlock progression</Link>}
+      {planned && <Link className="sr-secondary" to={`/companion/constellation/${planned.key}?${constellation}`}>Plan {planned.name} progression</Link>}
       <button type="button" className={children ? 'sr-secondary' : 'sr-button'} onClick={() => window.print()}>Print / Save as PDF</button>
       <button type="button" className="sr-secondary" onClick={() => downloadCharacter(sheet)}>Export file</button>
       {share}

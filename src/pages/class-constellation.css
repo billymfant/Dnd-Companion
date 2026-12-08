@@ -6,19 +6,26 @@
   gap: .55rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
-.constellation-steps button, .constellation-paths button {
+.constellation-steps .sr-secondary, .constellation-paths .sr-secondary {
   display: grid;
   gap: .15rem;
+  justify-content: start;
   justify-items: start;
   align-content: start;
   text-align: left;
 }
 .constellation-steps span, .constellation-paths span { font-size: .9rem; }
+.constellation-paths span + strong { margin-top: .4rem; }
 .constellation button[aria-pressed="true"] { border-color: var(--color-gold); background: var(--color-gold-soft); }
 .constellation-details, .constellation-branches { display: grid; gap: .75rem; }
 .constellation-details { padding: 1rem; border: 1px solid var(--color-line); border-radius: .45rem; }
-.constellation-details > .sr-button { justify-self: start; }
+.constellation-gains { display: grid; gap: .5rem; }
+.constellation-gains li { display: grid; gap: .1rem; padding-left: .75rem; border-left: 2px solid var(--color-gold); }
 .constellation-levels { grid-template-columns: repeat(auto-fill, minmax(3.2rem, 1fr)); }
 .constellation-levels button { padding-inline: .35rem; }
-.constellation-levels button[aria-current] { outline: 1px solid var(--color-gold); outline-offset: 2px; }
+.constellation-levels button[aria-current], .constellation-legend span { outline: 1px solid var(--color-gold); outline-offset: 2px; }
 .constellation-levels button span { color: var(--color-gold); }
+.constellation-legend { display: flex; align-items: center; gap: .6rem; font-size: .9rem; }
+.constellation-legend span { width: .8rem; height: .8rem; border: 1px solid var(--color-line); border-radius: .2rem; }
+.constellation-note { font-size: .9rem; color: var(--color-muted); }
+.constellation-note .sr-text-button { display: inline; min-height: 0; padding: 0; font-size: inherit; }

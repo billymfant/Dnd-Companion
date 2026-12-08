@@ -51,6 +51,9 @@ only) · `@supabase/supabase-js` (optional, lazy-loaded).
   (`model.js`, `character.js`), and the optional AI realm screens.
 - `src/lib/rules.js` + `src/data/srd/` — 2014 rules engine (creation, level-up). `src/lib/dnd.js`
   holds the single armor-class and modifier formulas.
+- `src/data/class-paths/` — the class constellation planner (`/companion/constellation/:classKey`,
+  `src/pages/ClassConstellation.jsx`): one 2024-rules data file per class, read through `shape.js`.
+  `npm test` checks every class, subclass and level (`scripts/test-class-paths.mjs`).
 - `src/index.css` — the one colour/type token source (`@theme`). `src/realm/*.css` sit in
   `@layer sr`, below Tailwind utilities. Use token utilities (`bg-panel`, `text-gold`,
   `border-panel-2`, `text-muted`); never hard-code colours.
